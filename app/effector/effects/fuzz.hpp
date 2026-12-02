@@ -25,7 +25,20 @@ public:
         }
     }
 
+    // 5段階の設定(effect.hpp の約束)
+    void SetParamStep(int step) override   // BTN2: GAIN(設計書 8.1 の表)
+    {
+        static const float kGainTable[5] = { 1.0f, 2.0f, 4.0f, 8.0f, 12.0f };
+        if (step < 1) { step = 1; }
+        if (step > 5) { step = 5; }
+        gain_ = kGainTable[step - 1];
+    }
+    void SetLevelStep(int step) override   // BTN3: LEVEL(全エフェクト共通の表)
+    {
+        level_ = LevelFromStep(step);
+    }
+
 private:
-    float gain_ = 20.0f; // 歪みの強さ
-    float level_ = 0.5f; // 出力の音量
+    float gain_ = 20.0f;                          // 歪みの強さ
+    float level_ = LevelFromStep(kLevelStepInit); // 出力の音量(起動時は 1 段階目)
 };

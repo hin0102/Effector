@@ -17,6 +17,12 @@ class EffectChain{
         EffectChain ();
             bool Add(Effect* effect);
         void SetEnabled(int id,bool on);    
+
+        // 5段階の設定(step は 1 ～ 5)。id や step が範囲外なら何もしない
+        void SetParamStep(int id, int step);   // BTN2: エフェクト固有の設定
+        void SetLevelStep(int id, int step);   // BTN3: 音量
+        static const int kMinStep = 1;         // 段階の最小
+        static const int kMaxStep = 5;         // 段階の最大
          
 
     private:

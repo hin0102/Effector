@@ -81,10 +81,16 @@ public:
     const char* Name() const override;
     void Prepare(float sample_rate) override;                     
     void Process(float *samples, int count) override;  
-    void SetStrength(int level);     
+        void SetStrength(int level);     
+
+    // 5段階の設定(effect.hpp の約束)
+    void SetParamStep(int step) override { SetStrength(step - 1); }  // BTN2: SetStrength は 0 ～ 4 なので 1 を引く
+    void SetLevelStep(int step) override { level_ = LevelFromStep(step); }  // BTN3: 音量(新しく追加)
 
 private:
     int strength_;
+    float level_;   // 出力の音量 0.0 ～ 1.0(新しく追加)
+    
     Comb<1215> comb0_;
     Comb<1293> comb1_;
     Comb<1390> comb2_;

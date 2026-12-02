@@ -22,7 +22,11 @@ public:
     // パラメータ設定。stage は 1 ～ 5 の段階値(設計書 8.1 の表)
     void SetSens(int stage);   // 感度:   20/40/60/80/100 %
     void SetQ(int stage);      // 鋭さ:   0.5/0.8/1.2/2.0/3.0
-    void SetLevel(int stage);  // 音量:   20/40/60/80/100 %
+    void SetLevel(int stage);  // 音量:   30/41/55/74/100 %(effect.hpp の LevelFromStep)
+
+    // 5段階の設定(effect.hpp の約束)。段階の数え方(1 ～ 5)が同じなので、そのまま渡す
+    void SetParamStep(int step) override { SetQ(step); }      // BTN2(SetSens にするかは要相談)
+    void SetLevelStep(int step) override { SetLevel(step); }  // BTN3
 
     // 確認用(テストで使う。処理には影響しない)
     float Envelope() const   { return env_; }
@@ -33,7 +37,7 @@ private:
     // 初期値は Step 8 で確定した設定(SENS 3 / Q 5 / LEVEL 5)
     float sens_  = 0.3f;   // 感度 0.0 ～ 1.0
     float q_     = 1.0f;   // フィルタの鋭さ
-    float level_ = 0.7f;   // 出力の音量の目標 0.0 ～ 1.0
+    float level_ = 0.30f;  // 出力の音量の目標 0.0 ～ 1.0(起動時は 1 段階目)
 
     // ---- 準備で決まる値(Prepare で計算) ----
     float sample_rate_  = 48000.0f;

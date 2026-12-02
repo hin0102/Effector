@@ -57,5 +57,20 @@ void EffectChain::SetEnabled(int id, bool on){
 }
 
 
+void EffectChain::SetParamStep(int id, int step){
+
+    if(id < 0 || id >= count_ || step < kMinStep || step > kMaxStep){
+        return;
+    }
+    effects_[id]->SetParamStep(step);
+}
+
+void EffectChain::SetLevelStep(int id, int step){
+
+    if(id < 0 || id >= count_ || step < kMinStep || step > kMaxStep){
+        return;
+    }
+    effects_[id]->SetLevelStep(step);
+}
         
 

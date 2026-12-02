@@ -15,7 +15,7 @@ namespace
     // 設計書 8.1 の表。添字は「段階 - 1」
     const float kSensTable[5]  = { 0.2f, 0.4f, 0.6f, 0.8f, 1.0f };
     const float kQTable[5]     = { 0.5f, 0.8f, 1.2f, 2.0f, 3.0f };
-    const float kLevelTable[5] = { 0.2f, 0.4f, 0.6f, 0.8f, 1.0f };
+    
 
     // ================================================================
     //  調整用の値(Step 8)。耳で聞きながら、ここだけを変えて試す
@@ -177,5 +177,5 @@ void AutoWah::SetQ(int stage)
 
 void AutoWah::SetLevel(int stage)
 {
-    level_ = kLevelTable[ClampStage(stage) - 1];
+    level_ = LevelFromStep(stage);   // 全エフェクト共通の音量の表(effect.hpp)
 }
