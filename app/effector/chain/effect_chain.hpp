@@ -17,6 +17,10 @@ class EffectChain{
         EffectChain ();
             bool Add(Effect* effect);
         void SetEnabled(int id,bool on);    
+
+// 5段階の設定。id のエフェクトの param を step 段階目にする
+// id・param・step のどれかが範囲外なら何もしない
+        void SetStep(int id, ParamId param, int step);
          
 
     private:

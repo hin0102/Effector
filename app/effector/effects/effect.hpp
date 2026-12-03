@@ -13,6 +13,20 @@
 //   - printf などの表示
 #pragma once
 
+// ---- 5段階で変える設定の種類(controls の BTN2 / BTN3 に対応) ----
+enum ParamId {
+    kParamSpecific = 0,   // BTN2: エフェクト固有の設定(Fuzz = GAIN、AutoWah = Q、Reverb = 残響の強さ)
+    kParamLevel,          // BTN3: 音量
+    kNumParams            // 設定の種類の数(= 2)
+};
+
+// 段階の範囲(設計書 8.1 の「段階」)
+const int kStepMin = 1;
+const int kStepMax = 5;
+
+// 起動時の段階: 固有の設定は真ん中(3)、音量は一番小さい 1 から上げていく
+const int kStepInit[kNumParams] = { 3, 1 };
+
 class Effect
 {
 public:
@@ -26,4 +40,20 @@ public:
 
     // 音の処理。samples[0] ～ samples[count - 1] を書き換える
     virtual void Process(float* samples, int count) = 0;
+
+    // ---- 5段階の設定(controls から effect_chain 経由で呼ばれる) ----
+    // param で「どの設定か」、step で段階(kStepMin ～ kStepMax)を受け取る。
+    // 中身が空なので、対応していないエフェクトは何もしない(上書きは任意)
+    virtual void SetStep(ParamId param, int step) { (void)param; (void)step; }
 };
+
+// ---- 音量(LEVEL)の5段階: 全エフェクト共通 ----
+// 起動時は一番小さい 1 段階目(30%)から始め、ボタンを押すたびに大きくする。
+// 1 段階ごとに約 1.35 倍。人の耳には、同じくらいずつ大きくなったように聞こえる。
+inline float LevelFromStep(int step)
+{
+    static const float kLevelSteps[5] = { 0.30f, 0.41f, 0.55f, 0.74f, 1.00f };
+    if (step < kStepMin) { step = kStepMin; }
+    if (step > kStepMax) { step = kStepMax; }
+    return kLevelSteps[step - kStepMin];
+}
