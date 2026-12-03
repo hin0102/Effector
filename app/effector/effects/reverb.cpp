@@ -1,7 +1,7 @@
 #include "reverb.hpp"
 static const float kWetGain[5] = {0.5f,1.0f,1.5f,2.0f,3.0f};
 
-Reverb::Reverb() : strength_(2)
+Reverb::Reverb() : strength_(2), level_(LevelFromStep(kStepInit[kParamLevel]))
 {
 }
 const char* Reverb::Name()const{
@@ -29,7 +29,7 @@ void Reverb::Process(float* samples, int count)
         float sum = comb0_.Process(in) + comb1_.Process(in) + comb2_.Process(in) + comb3_.Process(in);
         float wet = ap0_.Process(sum);
                  wet = ap1_.Process(wet); 
-        samples[i] = dry + wet * kWetGain[strength_];           
+        samples[i] = (dry + wet * kWetGain[strength_]) * level_;           
     }
 
 }
