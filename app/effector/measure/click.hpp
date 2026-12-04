@@ -1,6 +1,6 @@
 //click.hpp ---クリック音(往復遅延の測定に使う音)を作る
 #pragma once
-#include <cstddef>
+#include <stddef.h>
 
 //クリック音の仕様
 

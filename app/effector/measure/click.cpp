@@ -1,6 +1,6 @@
 // click.cpp --- クリック音の生成
 #include "click.hpp"
-#include <cmath>
+#include <math.h>
 
 void generateClick(float* buf, size_t length, float freqHz, float sampleRate, float amplitude)
 {
@@ -16,10 +16,10 @@ void generateClick(float* buf, size_t length, float freqHz, float sampleRate, fl
 
     for (size_t n = 0; n < length; n++) {
         // 窓: 両端が0、真ん中が1のなめらかな山
-        float window = 0.5f * (1.0f - std::cos(2.0f * kPi * static_cast<float>(n)
+        float window = 0.5f * (1.0f - cosf(2.0f * kPi * static_cast<float>(n)
                                                 / static_cast<float>(length - 1)));
         // サイン波
-        float wave = std::sin(2.0f * kPi * freqHz * static_cast<float>(n) / sampleRate);
+        float wave = sinf(2.0f * kPi * freqHz * static_cast<float>(n) / sampleRate);
 
         buf[n] = amplitude * window * wave;
     }
