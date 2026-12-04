@@ -1,7 +1,7 @@
 // button_input.hpp --- ボタン4個を読み、操作(アクション)に変える
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 #include "debouncer.hpp"
 
 // ボタンの番号(配列の何番目か)

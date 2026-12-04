@@ -1,7 +1,7 @@
 // debouncer.hpp --- ボタン1個ぶんのチャタリングを取り除く(デバウンス)
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 
 // 同じ状態がこの時間(ミリ秒)続いたら、「確定」とみなす
 const uint32_t kDebounceMs = 20;

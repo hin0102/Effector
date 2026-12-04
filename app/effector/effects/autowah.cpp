@@ -1,6 +1,6 @@
 // autowah.cpp - オートワウの実装
 #include "autowah.hpp"
-#include <cmath>   // exp, pow, sin, sqrt を使う
+#include <math.h>   // exp, pow, sin, sqrt を使う
 
 namespace
 {
@@ -95,11 +95,11 @@ void AutoWah::Prepare(float sample_rate)
     sample_rate_ = sample_rate;
 
     // 時定数(秒)から、1 サンプルあたりの追従係数を求める
-    env_attack_   = 1.0f - std::exp(-1.0f / (kAttackSec      * sample_rate_));
-    env_release_  = 1.0f - std::exp(-1.0f / (kReleaseSec     * sample_rate_));
+    env_attack_   = 1.0f - expf(-1.0f / (kAttackSec      * sample_rate_));
+    env_release_  = 1.0f - expf(-1.0f / (kReleaseSec     * sample_rate_));
     // 周波数の更新は kControlInterval サンプルに 1 回なので、その間隔ぶんの係数にする
-    fc_smooth_    = 1.0f - std::exp(-(float)kControlInterval / (kFcSmoothSec * sample_rate_));
-    level_smooth_ = 1.0f - std::exp(-1.0f / (kLevelSmoothSec * sample_rate_));
+    fc_smooth_    = 1.0f - expf(-(float)kControlInterval / (kFcSmoothSec * sample_rate_));
+    level_smooth_ = 1.0f - expf(-1.0f / (kLevelSmoothSec * sample_rate_));
 
     Reset();
 }
@@ -112,7 +112,7 @@ void AutoWah::Process(float* samples, int count)
 
     // Q が大きい(帯域が狭い)ほど通る音が減って小さくなるので、
     // √Q を掛けて、Q を変えても音量が近くなるようにする
-    const float gain = kMakeup * std::sqrt(q_eff);
+    const float gain = kMakeup * sqrtf(q_eff);
 
     for (int i = 0; i < count; ++i)
     {
@@ -129,13 +129,13 @@ void AutoWah::Process(float* samples, int count)
         if (control_count_ == 0)
         {
             // √ を取って、小さい音ほど持ち上げる(弱い音でもワウが動くように)
-            float t = std::sqrt(env_ * sens_gain);
+            float t = sqrtf(env_ * sens_gain);
             if (t > 1.0f)
                 t = 1.0f;
-            const float target_fc = kFcMin * std::pow(kFcMax / kFcMin, t);
+            const float target_fc = kFcMin * powf(kFcMax / kFcMin, t);
             fc_ += fc_smooth_ * (target_fc - fc_);
 
-            f_ = 2.0f * std::sin(kPi * fc_ / sample_rate_);
+            f_ = 2.0f * sinf(kPi * fc_ / sample_rate_);
         }
         if (++control_count_ >= kControlInterval)
             control_count_ = 0;

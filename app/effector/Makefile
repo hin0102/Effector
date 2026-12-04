@@ -5,8 +5,10 @@
 #ENABLE_RECORDER = 1
 
 CIRCLEHOME = ../..
-
-OBJS	= main.o kernel.o audio/audio_io.o effects/reverb.o
+OBJS	= main.o kernel.o audio/audio_io.o \
+	  chain/effect_chain.o effects/reverb.o effects/autowah.o \
+	  controls/debouncer.o controls/button_input.o controls/led_pattern.o \
+	  controls/ui_state.o controls/controls.o controls/circle_gpio.o
 
 LIBS	+= $(CIRCLEHOME)/lib/sched/libsched.a \
 	   $(CIRCLEHOME)/lib/sound/libsound.a \

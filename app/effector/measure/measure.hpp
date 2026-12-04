@@ -1,7 +1,7 @@
 //measure.hpp ---measure(測定)モジュールの「目次」
 #pragma once
-#include <cstddef> // size_tを使うため  
-#include <cstdint> // uint32_tを使うため
+#include <stddef.h> // size_tを使うため  
+#include <stdint.h> // uint32_tを使うため
 #include "click.hpp" //クリック音の作成
 #include "click_detector.hpp" //クリック音の検出
 

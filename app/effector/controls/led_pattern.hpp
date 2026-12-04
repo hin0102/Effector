@@ -1,7 +1,7 @@
 // led_pattern.hpp --- 今の状態と時刻から、4個のLEDの点灯・消灯を決める
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 #include "ui_types.hpp"
 
 // 点滅の周期(ミリ秒)。周期の前半が点灯、後半が消灯(UI設計 表示一覧)
