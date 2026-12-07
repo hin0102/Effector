@@ -24,6 +24,12 @@
 
 static const char FromKernel[] = "kernel";
 
+// ボタンと LED を見る間隔(ミリ秒)。BR-01: 10 ミリ秒以下
+static const uint32_t kControlsIntervalMs = 5;
+
+// ログに出す状態の名前(UiMode の順番と同じ)
+static const char *const kModeNames[] = { "Bypass", "Effect", "Measure", "Error" };
+
 // extern volatile unsigned g_nXHCIRingUnderruns;
 // extern volatile unsigned g_nXHCIRingOverruns;
 // extern volatile unsigned g_nFeedbackCount;
@@ -34,7 +40,8 @@ CKernel::CKernel (void) :
 	m_Timer (&m_Interrupt),
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, FALSE),
-	m_AudioIO ()
+	m_AudioIO (),
+	m_Controls (m_Chain, m_Gpio)
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -80,7 +87,20 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		//m_Reverb.Prepare (SAMPLE_RATE);
+		// エフェクトを登録する。Add した順番が id になる
+		// (Fuzz = 0、AutoWah = 1、Reverb = 2。controls の kChainId と同じ順番)
+		m_Chain.Add (&m_Fuzz);
+		m_Chain.Add (&m_AutoWah);
+		m_Chain.Add (&m_Reverb);
+		m_Chain.Prepare (SAMPLE_RATE);
+
+		// ボタンと LED のピンを設定し、controls を起動時の状態(Bypass)にする
+		m_Gpio.Initialize ();
+		m_Controls.Init ();
+	}
+
+	if (bOK)
+	{
 		bOK = m_AudioIO.Initialize ();
 	}else
 	{
@@ -97,6 +117,8 @@ TShutdownMode CKernel::Run (void)
 	unsigned nReadOK = 0;
 	unsigned nWriteNG = 0;
 	unsigned nLastTicks = m_Timer.GetTicks ();
+	uint32_t nLastUiMs = 0;
+	unsigned nLastActions = 0;
 
 	for (unsigned nCount = 0; 1; nCount++)
 	{
@@ -106,14 +128,44 @@ TShutdownMode CKernel::Run (void)
 		{
 			nReadOK++;
 			nTotal++;
-			//m_Reverb.Process (buffer, BLOCK_SIZE);
+UiMode Mode = m_Controls.Mode ();
+	if (Mode == kModeBypass || Mode == kModeEffect)
+	{
+		m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+	}
+	else
+	{
+		// 測定中・異常のときは音を出さない(測定は次のステップで組み込む)
+		for (unsigned i = 0; i < BLOCK_SIZE; i++)
+		{
+			buffer[i] = 0.0f;
+		}
+	}
 
-			if (!m_AudioIO.WriteAudioData (buffer))
+	if (!m_AudioIO.WriteAudioData (buffer))
+	{
+		nWriteNG++;
+	}
+		}
+		// ボタンを読み、状態を変え、LED を光らせる(5 ミリ秒ごと)
+		uint32_t nNowMs = (uint32_t) (CTimer::GetClockTicks64 () / 1000);
+		if (nNowMs - nLastUiMs >= kControlsIntervalMs)
+		{
+			nLastUiMs = nNowMs;
+			m_Controls.Update (nNowMs);
+
+			// ボタン操作で状態が変わったら、ログに出す(実機での確認用)
+			if (m_Controls.ActionCount () != nLastActions)
 			{
-				nWriteNG++;
+				nLastActions = m_Controls.ActionCount ();
+				const UiState &ui = m_Controls.State ();
+				int nSel = ui.Selected ();
+				m_Logger.Write (FromKernel, LogNotice, "ui: mode %s, selected %d, on %d%d%d, step %d/%d",
+						kModeNames[ui.Mode ()], nSel,
+						ui.Enabled (kFuzz), ui.Enabled (kAutoWah), ui.Enabled (kReverb),
+						ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
 			}
 		}
-
 		if (m_Timer.GetTicks () - nLastTicks >= HZ)
 		{
 			m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());

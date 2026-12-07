@@ -1,8 +1,8 @@
 // click_detector.hpp --- 戻ってきた音の中から、クリック音を見つける
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
+#include <stddef.h>
+#include <stdint.h>
 
 // 検出のしきい値(この大きさを超えたら「クリックが来た」とみなす)
 const float kClickDetectThreshold = 0.1f;
