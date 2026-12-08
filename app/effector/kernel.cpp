@@ -24,10 +24,8 @@
 
 static const char FromKernel[] = "kernel";
 
-// ボタンと LED を見る間隔(ミリ秒)。BR-01: 10 ミリ秒以下
 static const uint32_t kControlsIntervalMs = 5;
 
-// ログに出す状態の名前(UiMode の順番と同じ)
 static const char *const kModeNames[] = { "Bypass", "Effect", "Measure", "Error" };
 
 // extern volatile unsigned g_nXHCIRingUnderruns;
@@ -87,14 +85,11 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		// エフェクトを登録する。Add した順番が id になる
-		// (Fuzz = 0、AutoWah = 1、Reverb = 2。controls の kChainId と同じ順番)
 		m_Chain.Add (&m_Fuzz);
 		m_Chain.Add (&m_AutoWah);
 		m_Chain.Add (&m_Reverb);
 		m_Chain.Prepare (SAMPLE_RATE);
 
-		// ボタンと LED のピンを設定し、controls を起動時の状態(Bypass)にする
 		m_Gpio.Initialize ();
 		m_Controls.Init ();
 	}
@@ -131,11 +126,10 @@ TShutdownMode CKernel::Run (void)
 UiMode Mode = m_Controls.Mode ();
 	if (Mode == kModeBypass || Mode == kModeEffect)
 	{
-		m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+		m_Chain.Process (buffer, BLOCK_SIZE);
 	}
 	else
 	{
-		// 測定中・異常のときは音を出さない(測定は次のステップで組み込む)
 		for (unsigned i = 0; i < BLOCK_SIZE; i++)
 		{
 			buffer[i] = 0.0f;
@@ -147,14 +141,12 @@ UiMode Mode = m_Controls.Mode ();
 		nWriteNG++;
 	}
 		}
-		// ボタンを読み、状態を変え、LED を光らせる(5 ミリ秒ごと)
 		uint32_t nNowMs = (uint32_t) (CTimer::GetClockTicks64 () / 1000);
 		if (nNowMs - nLastUiMs >= kControlsIntervalMs)
 		{
 			nLastUiMs = nNowMs;
 			m_Controls.Update (nNowMs);
 
-			// ボタン操作で状態が変わったら、ログに出す(実機での確認用)
 			if (m_Controls.ActionCount () != nLastActions)
 			{
 				nLastActions = m_Controls.ActionCount ();
@@ -166,18 +158,18 @@ UiMode Mode = m_Controls.Mode ();
 						ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
 			}
 		}
-		if (m_Timer.GetTicks () - nLastTicks >= HZ)
-		{
-			m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());
-			// unsigned nPk, nFr, nErr, nMin, nMax;
-			// m_AudioIO.GetTXStats (&nPk, &nFr, &nErr, &nMin, &nMax);
-			// m_Logger.Write (FromKernel, LogNotice, "tx pkt %u, frames %u, err %u, chunk %u-%u, urun %u, orun %u", nPk, nFr, nErr, nMin, nMax, g_nXHCIRingUnderruns, g_nXHCIRingOverruns);
-			// 			m_Logger.Write (FromKernel, LogNotice, "fb count %u, value 0x%08X", g_nFeedbackCount, g_nFeedbackLast);
-			// g_nFeedbackCount = 0;
-			nWriteNG = 0;
-			nReadOK = 0;
-			nLastTicks += HZ;
-		}
+		// if (m_Timer.GetTicks () - nLastTicks >= HZ)
+		// {
+		// 	m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());
+		// 	// unsigned nPk, nFr, nErr, nMin, nMax;
+		// 	// m_AudioIO.GetTXStats (&nPk, &nFr, &nErr, &nMin, &nMax);
+		// 	// m_Logger.Write (FromKernel, LogNotice, "tx pkt %u, frames %u, err %u, chunk %u-%u, urun %u, orun %u", nPk, nFr, nErr, nMin, nMax, g_nXHCIRingUnderruns, g_nXHCIRingOverruns);
+		// 	// 			m_Logger.Write (FromKernel, LogNotice, "fb count %u, value 0x%08X", g_nFeedbackCount, g_nFeedbackLast);
+		// 	// g_nFeedbackCount = 0;
+		// 	nWriteNG = 0;
+		// 	nReadOK = 0;
+		// 	nLastTicks += HZ;
+		// }
 
 		m_Scheduler.Yield ();
 	}
