@@ -26,6 +26,12 @@ enum TShutdownMode
 	ShutdownHalt,
 	ShutdownReboot
 };
+class CLogSerial : public CSerialDevice
+{
+	public:
+		using CSerialDevice::CSerialDevice;
+		using CSerialDevice::AvailableForWrite;
+};
 
 class CKernel
 {
@@ -39,15 +45,15 @@ public:
 
 private:
 	// do not change this order
-	CActLED			m_ActLED;
+	CActLED				m_ActLED;
 	CKernelOptions		m_Options;
 	CDeviceNameService	m_DeviceNameService;
-	CSerialDevice		m_Serial;
+	CLogSerial			m_Serial;
 	CExceptionHandler	m_ExceptionHandler;
 	CInterruptSystem	m_Interrupt;
-	CTimer			m_Timer;
-	CLogger			m_Logger;
-	CScheduler m_Scheduler;
+	CTimer				m_Timer;
+	CLogger				m_Logger;
+	CScheduler 			m_Scheduler;
 	CUSBHCIDevice		m_USBHCI;
 
 	CAudioIO		m_AudioIO;
