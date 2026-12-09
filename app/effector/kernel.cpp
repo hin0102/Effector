@@ -41,7 +41,8 @@ CKernel::CKernel (void) :
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, FALSE),
 	m_AudioIO (),
-	m_Controls (m_Chain, m_Gpio)
+	m_Controls (m_Chain, m_Gpio),
+	m_Measure (m_Clock)
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -119,30 +120,42 @@ TShutdownMode CKernel::Run (void)
 	unsigned nLastTicks = m_Timer.GetTicks ();
 	uint32_t nLastUiMs = 0;
 	unsigned nLastActions = 0;
+	UiMode LastMode = m_Controls.Mode ();	// 前回の状態(測定の開始・終了を見つけるため)
+	bool bResultLogged = false;		// 測定の結果をログに出したか
 
 	for (unsigned nCount = 0; 1; nCount++)
 	{
 		float buffer[BLOCK_SIZE];
+		float outBuffer[BLOCK_SIZE];	// 測定中にクリック音を書く、出力用の配列
 
 		if (m_AudioIO.ReadAudioData (buffer))
 		{
 			nReadOK++;
 			nTotal++;
-UiMode Mode = m_Controls.Mode ();
-	if (Mode == kModeBypass || Mode == kModeEffect)
-	{
-		m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
-	}
-	else
-	{
-		// 測定中・異常のときは音を出さない(測定は次のステップで組み込む)
-		for (unsigned i = 0; i < BLOCK_SIZE; i++)
-		{
-			buffer[i] = 0.0f;
-		}
-	}
+			UiMode Mode = m_Controls.Mode ();
+			const float *pOut = buffer;		// 出力する配列(普段は buffer を書き換えて出す)
+			if (Mode == kModeBypass || Mode == kModeEffect)
+			{
+				uint64_t nStartUs = m_Measure.beginBlock ();
+				m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+				m_Measure.endBlock (nStartUs);		// 処理にかかった時間を記録する
+			}
+			else if (Mode == kModeMeasure)
+			{
+				// クリック音を出し、戻ってきた音を探す(入力をそのまま出力には流さない)
+				m_Measure.process (buffer, outBuffer, BLOCK_SIZE);
+				pOut = outBuffer;
+			}
+			else
+			{
+				// 異常のときは音を出さない
+				for (unsigned i = 0; i < BLOCK_SIZE; i++)
+				{
+					buffer[i] = 0.0f;
+				}
+			}
 
-	if (!m_AudioIO.WriteAudioData (buffer))
+			if (!m_AudioIO.WriteAudioData (pOut))
 	{
 		nWriteNG++;
 	}
@@ -165,10 +178,53 @@ UiMode Mode = m_Controls.Mode ();
 						ui.Enabled (kFuzz), ui.Enabled (kAutoWah), ui.Enabled (kReverb),
 						ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
 			}
+			
+			// 測定が終わったら、結果を1回だけログに出す。全部タイムアウトなら普段に戻す
+			if (m_Controls.Mode () == kModeMeasure && m_Measure.done () && !bResultLogged)
+			{
+				bResultLogged = true;
+				const LatencyResult &r = m_Measure.result ();
+				if (m_Measure.failed ())
+				{
+					m_Logger.Write (FromKernel, LogWarning, "measure: failed (timeout %u). Check the return cable",
+							r.timeoutCount);
+					m_Controls.MeasureFailed ();
+				}
+				else
+				{
+					m_Logger.Write (FromKernel, LogNotice, "measure: count %u, timeout %u, min %.0f us, max %.0f us, avg %.0f us, jitter %.0f us",
+							r.count, r.timeoutCount, r.minUs, r.maxUs, r.avgUs, r.jitterUs);
+					m_Logger.Write (FromKernel, LogNotice, "measure: peak %.3f, noise %.3f (threshold %.3f)",
+							r.peak, r.noisePeak, kClickDetectThreshold);
+				}
+			}
+
+			// 状態が「測定」に入った・出た瞬間に、測定を始める・止める
+			UiMode NewMode = m_Controls.Mode ();
+			if (NewMode != LastMode)
+			{
+				if (NewMode == kModeMeasure)
+				{
+					m_Measure.start ();
+					bResultLogged = false;
+					m_Logger.Write (FromKernel, LogNotice, "measure: start");
+				}
+				else if (LastMode == kModeMeasure)
+				{
+					m_Measure.stop ();
+					m_Logger.Write (FromKernel, LogNotice, "measure: stop");
+				}
+				LastMode = NewMode;
+			}
 		}
 		if (m_Timer.GetTicks () - nLastTicks >= HZ)
 		{
 			m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());
+			
+			// 1ブロックの処理時間(起動してからの最大と平均、制限時間を超えた回数)
+			const ProcessStats &s = m_Measure.stats ();
+			m_Logger.Write (FromKernel, LogNotice, "proc: last %u us, max %u us, avg %u us, over %u (limit 2666 us)",
+					s.lastUs, s.maxUs, s.avgUs, s.overrunCount);
 			// unsigned nPk, nFr, nErr, nMin, nMax;
 			// m_AudioIO.GetTXStats (&nPk, &nFr, &nErr, &nMin, &nMax);
 			// m_Logger.Write (FromKernel, LogNotice, "tx pkt %u, frames %u, err %u, chunk %u-%u, urun %u, orun %u", nPk, nFr, nErr, nMin, nMax, g_nXHCIRingUnderruns, g_nXHCIRingOverruns);
