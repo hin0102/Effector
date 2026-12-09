@@ -56,7 +56,8 @@ CKernel::CKernel (void) :
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, FALSE),
 	m_AudioIO (),
-	m_Controls (m_Chain, m_Gpio)
+	m_Controls (m_Chain, m_Gpio),
+	m_Measure (m_Clock)
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -139,6 +140,7 @@ TShutdownMode CKernel::Run (void)
 	for (;;)
 	{
 		float buffer[BLOCK_SIZE];
+		float outBuffer[BLOCK_SIZE];	// 測定中にクリック音を書く、出力用の配列
 
 		if (m_AudioIO.ReadAudioData (buffer))
 		{
