@@ -21,13 +21,22 @@
 #include <circle/util.h>
 #include <assert.h>
 #include "config.hpp"
+#include "log/log.hpp"
+
+static CSerialDevice *s_pLogSerial = 0;
+
+static void WriteLogLine (const char *pText, int nLength)
+{
+	if (s_pLogSerial != 0)
+	{
+		s_pLogSerial->Write (pText, nLength);
+	}
+}
 
 static const char FromKernel[] = "kernel";
 
-// ボタンと LED を見る間隔(ミリ秒)。BR-01: 10 ミリ秒以下
 static const uint32_t kControlsIntervalMs = 5;
 
-// ログに出す状態の名前(UiMode の順番と同じ)
 static const char *const kModeNames[] = { "Bypass", "Effect", "Measure", "Error" };
 
 // extern volatile unsigned g_nXHCIRingUnderruns;
@@ -67,6 +76,12 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
+		s_pLogSerial = &m_Serial;
+		Log::Init (WriteLogLine);
+	}
+
+	if (bOK)
+	{
 		CDevice *pTarget = m_DeviceNameService.GetDevice (m_Options.GetLogDevice (), FALSE);
 		if (pTarget == 0)
 		{
@@ -88,14 +103,11 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		// エフェクトを登録する。Add した順番が id になる
-		// (Fuzz = 0、AutoWah = 1、Reverb = 2。controls の kChainId と同じ順番)
 		m_Chain.Add (&m_Fuzz);
 		m_Chain.Add (&m_AutoWah);
 		m_Chain.Add (&m_Reverb);
 		m_Chain.Prepare (SAMPLE_RATE);
 
-		// ボタンと LED のピンを設定し、controls を起動時の状態(Bypass)にする
 		m_Gpio.Initialize ();
 		m_Controls.Init ();
 	}
@@ -103,10 +115,20 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		bOK = m_AudioIO.Initialize ();
-	}else
-	{
-		m_Logger.Write (FromKernel, LogPanic, "Cannot initialize audio I/O");
+		Log::Push (bOK ?
+		 LogKind::AudioFound : LogKind::AudioNotFound);
 	}
+
+	if (bOK)
+	{
+		Log::Push (LogKind::BootDone);
+	}
+	else
+	{
+		m_Logger.Write (FromKernel, LogPanic, "Can not Initialize AudioIO");
+	}
+
+	Log::Flush (16);
 
 	return bOK;
 }
@@ -122,6 +144,19 @@ TShutdownMode CKernel::Run (void)
 	unsigned nLastActions = 0;
 	UiMode LastMode = m_Controls.Mode ();	// 前回の状態(測定の開始・終了を見つけるため)
 	bool bResultLogged = false;		// 測定の結果をログに出したか
+	const UiState &ui = m_Controls.State ();
+	int nPrevMode = ui.Mode ();
+	bool bPrevOn[kNumEffects];
+	int  nPrevStep[kNumEffects][kNumParams];
+
+	for (int s = 0; s < kNumEffects; s++)
+	{
+		bPrevOn[s] = ui.Enabled (s);
+		for (int p = 0; p < kNumParams; p++)
+		{
+			nPrevStep[s][p] = ui.Step (s, (ParamId) p);
+		}
+	}
 
 	for (unsigned nCount = 0; 1; nCount++)
 	{
@@ -160,23 +195,62 @@ TShutdownMode CKernel::Run (void)
 		nWriteNG++;
 	}
 		}
-		// ボタンを読み、状態を変え、LED を光らせる(5 ミリ秒ごと)
 		uint32_t nNowMs = (uint32_t) (CTimer::GetClockTicks64 () / 1000);
 		if (nNowMs - nLastUiMs >= kControlsIntervalMs)
 		{
 			nLastUiMs = nNowMs;
 			m_Controls.Update (nNowMs);
 
-			// ボタン操作で状態が変わったら、ログに出す(実機での確認用)
+			if (m_Serial.AvailableForWrite () >= 96)
+			{
+				Log::Flush (1);
+			}
+
 			if (m_Controls.ActionCount () != nLastActions)
 			{
-				nLastActions = m_Controls.ActionCount ();
-				const UiState &ui = m_Controls.State ();
-				int nSel = ui.Selected ();
-				m_Logger.Write (FromKernel, LogNotice, "ui: mode %s, selected %d, on %d%d%d, step %d/%d",
-						kModeNames[ui.Mode ()], nSel,
-						ui.Enabled (kFuzz), ui.Enabled (kAutoWah), ui.Enabled (kReverb),
-						ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
+				// nLastActions = m_Controls.ActionCount ();
+				// const UiState &ui = m_Controls.State ();
+				// int nSel = ui.Selected ();
+				// m_Logger.Write (FromKernel, LogNotice, "ui: mode %s, selected %d, on %d%d%d, step %d/%d",
+				// 		kModeNames[ui.Mode ()], nSel,
+				// 		ui.Enabled (kFuzz), ui.Enabled (kAutoWah), ui.Enabled (kReverb),
+				// 		ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
+
+				if (m_Controls.ActionCount () != nLastActions)
+				{
+					nLastActions = m_Controls.ActionCount ();
+
+					if (ui.Mode () != nPrevMode)
+					{
+						nPrevMode = ui.Mode ();
+						Log::Push (LogKind::Mode, nPrevMode);
+					}
+
+					for (int s = 0; s < kNumEffects; s++)
+					{
+						if (ui.Enabled (s) != bPrevOn[s])
+						{
+							bPrevOn[s] = ui.Enabled (s);
+							Log::Push (LogKind::EffectOnOff, s, bPrevOn[s]);
+						}
+
+						int nParam = ui.Step (s, kParamSpecific);
+
+						if (nParam != nPrevStep[s][kParamSpecific])
+						{
+							nPrevStep[s][kParamSpecific] = nParam;
+							Log::Push (LogKind::Param, s, nParam);
+						}
+
+						int nLevel = ui.Step (s, kParamLevel);
+						
+						if (nLevel != nPrevStep[s][kParamLevel])
+						{
+							nPrevStep[s][kParamLevel] = nLevel;
+							Log::Push (LogKind::Volume, s, nLevel);
+						}
+					}
+				}
 			}
 			
 			// 測定が終わったら、結果を1回だけログに出す。全部タイムアウトなら普段に戻す
@@ -226,13 +300,19 @@ TShutdownMode CKernel::Run (void)
 			m_Logger.Write (FromKernel, LogNotice, "proc: last %u us, max %u us, avg %u us, over %u (limit 2666 us)",
 					s.lastUs, s.maxUs, s.avgUs, s.overrunCount);
 			// unsigned nPk, nFr, nErr, nMin, nMax;
+			if (nWriteNG > 0)
+			{
+				Log::Push (LogKind::Dropout, nWriteNG);
+			}
+			// m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());
+			// // unsigned nPk, nFr, nErr, nMin, nMax;
 			// m_AudioIO.GetTXStats (&nPk, &nFr, &nErr, &nMin, &nMax);
-			// m_Logger.Write (FromKernel, LogNotice, "tx pkt %u, frames %u, err %u, chunk %u-%u, urun %u, orun %u", nPk, nFr, nErr, nMin, nMax, g_nXHCIRingUnderruns, g_nXHCIRingOverruns);
-			// 			m_Logger.Write (FromKernel, LogNotice, "fb count %u, value 0x%08X", g_nFeedbackCount, g_nFeedbackLast);
+			// m_Logger.Write (FromKernel, LogNotice, "fb count %u, value 0x%08X", g_nFeedbackCount, g_nFeedbackLast);
 			// g_nFeedbackCount = 0;
 			nWriteNG = 0;
 			nReadOK = 0;
 			nLastTicks += HZ;
+					
 		}
 
 		m_Scheduler.Yield ();
