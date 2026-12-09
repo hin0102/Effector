@@ -19,6 +19,8 @@
 #include "chain/effect_chain.hpp"
 #include "controls/controls.hpp"
 #include "controls/circle_gpio.hpp"
+#include "measure/measure.hpp"
+#include "measure/circle_clock.hpp"
 
 enum TShutdownMode
 {
@@ -65,6 +67,10 @@ private:
 	EffectChain		m_Chain;
 	CircleGpio		m_Gpio;
 	Controls		m_Controls;
+	
+	// ---- 測定(m_Measure は m_Clock を使うので、この順番を変えない)----
+	CircleClock		m_Clock;
+	Measure			m_Measure;
 };
 
 #endif

@@ -28,6 +28,8 @@ struct LatencyResult{
     float maxUs; //最大往復遅延
     float avgUs; //平均往復遅延
     float jitterUs; //ジッタ(最大-最小)
+        float peak; //クリック音を待っている間に入ってきた音の最大の大きさ
+    float noisePeak; //最初のクリックを出す前の無音の間に入ってきた音の最大の大きさ(ノイズ)
 };
 
     //往復遅延の測定設定(後々変更可能)
@@ -49,6 +51,7 @@ class Measure {
         void stop(); //測定終了
         void process(const float*in, float*out, size_t frames); //1ブロック分進める
         bool done() const; //測定が終わったかどうか
+        bool failed() const; //測定が終わり、1回も測れなかった(全部タイムアウト)
 
         const ProcessStats& stats() const;
         const LatencyResult& result() const;
@@ -83,6 +86,7 @@ class Measure {
         uint64_t      m_minSamples;           // 遅れ(サンプル)の最小
         uint64_t      m_maxSamples;           // 遅れ(サンプル)の最大
         uint64_t      m_sumSamples;           // 遅れ(サンプル)の合計
+        uint32_t      m_tailLeft;             // 検出した後も、ピークを調べ続けるブロック数(クリックの残り)
 
 };
 
