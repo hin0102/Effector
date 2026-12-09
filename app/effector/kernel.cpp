@@ -21,23 +21,29 @@
 #include <circle/util.h>
 #include <assert.h>
 #include "config.hpp"
-#include "log/log.hpp"
+#include "link/sfi_protocol.hpp"
 
-static CSerialDevice *s_pLogSerial = 0;
-
-static void WriteLogLine (const char *pText, int nLength)
+// UiState から、SFiサウンドに知らせる状態(STATUS の中身)を作る
+static sfi::Status MakeStatus (const UiState &ui)
 {
-	if (s_pLogSerial != 0)
+	sfi::Status s = {};
+	s.mode = (uint8_t) ui.Mode ();
+	s.selected = ui.Selected () < 0 ? 0xFF : (uint8_t) ui.Selected ();
+	for (int e = 0; e < kNumEffects; e++)
 	{
-		s_pLogSerial->Write (pText, nLength);
+		if (ui.Enabled (e))
+		{
+			s.enabled |= (uint8_t) (1 << e);
+		}
+		s.steps[e * 2]     = (uint8_t) ui.Step (e, kParamSpecific);
+		s.steps[e * 2 + 1] = (uint8_t) ui.Step (e, kParamLevel);
 	}
+	return s;
 }
 
 static const char FromKernel[] = "kernel";
 
 static const uint32_t kControlsIntervalMs = 5;
-
-static const char *const kModeNames[] = { "Bypass", "Effect", "Measure", "Error" };
 
 // extern volatile unsigned g_nXHCIRingUnderruns;
 // extern volatile unsigned g_nXHCIRingOverruns;
@@ -70,25 +76,27 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		bOK = m_Serial.Initialize (115200);
+		bOK = m_Serial.Initialize (sfi::kBaudRate);	// 3Mbps
 	}
 
 	if (bOK)
 	{
-		s_pLogSerial = &m_Serial;
-		Log::Init (WriteLogLine);
+		m_Serial.SetOptions (0);	// 0x0A の後に 0x0D を足させない(音の数値が壊れるため)
+		m_LinkPort.Init (&m_Serial);
+		m_Link.Init (&m_LinkPort);
 	}
 
 	if (bOK)
 	{
+		// ログはシリアルに出さない。logdev= があればそこへ、なければ捨てる
 		CDevice *pTarget = m_DeviceNameService.GetDevice (m_Options.GetLogDevice (), FALSE);
-		if (pTarget == 0)
+		if (pTarget == 0 || pTarget == &m_Serial)
 		{
-			pTarget = &m_Serial;
+			pTarget = &m_NullDevice;
 		}
 
 		bOK = m_Logger.Initialize (pTarget);
-	}	
+	}
 
 	if (bOK)
 	{
@@ -114,20 +122,11 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		bOK = m_AudioIO.Initialize ();
-		Log::Push (bOK ?
-		 LogKind::AudioFound : LogKind::AudioNotFound);
+		if (!bOK)
+		{
+			m_Logger.Write (FromKernel, LogPanic, "Can not Initialize AudioIO");
+		}
 	}
-
-	if (bOK)
-	{
-		Log::Push (LogKind::BootDone);
-	}
-	else
-	{
-		m_Logger.Write (FromKernel, LogPanic, "Can not Initialize AudioIO");
-	}
-
-	Log::Flush (16);
 
 	return bOK;
 }
@@ -135,127 +134,41 @@ boolean CKernel::Initialize (void)
 TShutdownMode CKernel::Run (void)
 {
 	m_Logger.Write (FromKernel, LogNotice, "Compile time: " __DATE__ " " __TIME__);
-	unsigned nTotal = 0;
-	unsigned nReadOK = 0;
-	unsigned nWriteNG = 0;
-	unsigned nLastTicks = m_Timer.GetTicks ();
 	uint32_t nLastUiMs = 0;
-	unsigned nLastActions = 0;
-	const UiState &ui = m_Controls.State ();
-	int nPrevMode = ui.Mode ();
-	bool bPrevOn[kNumEffects];
-	int  nPrevStep[kNumEffects][kNumParams];
 
-	for (int s = 0; s < kNumEffects; s++)
-	{
-		bPrevOn[s] = ui.Enabled (s);
-		for (int p = 0; p < kNumParams; p++)
-		{
-			nPrevStep[s][p] = ui.Step (s, (ParamId) p);
-		}
-	}
-
-	for (unsigned nCount = 0; 1; nCount++)
+	for (;;)
 	{
 		float buffer[BLOCK_SIZE];
 
 		if (m_AudioIO.ReadAudioData (buffer))
 		{
-			nReadOK++;
-			nTotal++;
-UiMode Mode = m_Controls.Mode ();
-	if (Mode == kModeBypass || Mode == kModeEffect)
-	{
-		m_Chain.Process (buffer, BLOCK_SIZE);
-	}
-	else
-	{
-		for (unsigned i = 0; i < BLOCK_SIZE; i++)
-		{
-			buffer[i] = 0.0f;
-		}
-	}
+			UiMode Mode = m_Controls.Mode ();
+			if (Mode == kModeBypass || Mode == kModeEffect)
+			{
+				m_Chain.Process (buffer, BLOCK_SIZE);
+			}
+			else
+			{
+				for (unsigned i = 0; i < BLOCK_SIZE; i++)
+				{
+					buffer[i] = 0.0f;
+				}
+			}
 
-	if (!m_AudioIO.WriteAudioData (buffer))
-	{
-		nWriteNG++;
-	}
+			m_AudioIO.WriteAudioData (buffer);
+
+			m_Link.PushAudio (buffer);	// ヘッドホンに書いた後に写す(音を遅らせない)
 		}
+
 		uint32_t nNowMs = (uint32_t) (CTimer::GetClockTicks64 () / 1000);
 		if (nNowMs - nLastUiMs >= kControlsIntervalMs)
 		{
 			nLastUiMs = nNowMs;
 			m_Controls.Update (nNowMs);
-
-			if (m_Serial.AvailableForWrite () >= 96)
-			{
-				Log::Flush (1);
-			}
-
-			if (m_Controls.ActionCount () != nLastActions)
-			{
-				// nLastActions = m_Controls.ActionCount ();
-				// const UiState &ui = m_Controls.State ();
-				// int nSel = ui.Selected ();
-				// m_Logger.Write (FromKernel, LogNotice, "ui: mode %s, selected %d, on %d%d%d, step %d/%d",
-				// 		kModeNames[ui.Mode ()], nSel,
-				// 		ui.Enabled (kFuzz), ui.Enabled (kAutoWah), ui.Enabled (kReverb),
-				// 		ui.Step (nSel, kParamSpecific), ui.Step (nSel, kParamLevel));
-
-				if (m_Controls.ActionCount () != nLastActions)
-				{
-					nLastActions = m_Controls.ActionCount ();
-
-					if (ui.Mode () != nPrevMode)
-					{
-						nPrevMode = ui.Mode ();
-						Log::Push (LogKind::Mode, nPrevMode);
-					}
-
-					for (int s = 0; s < kNumEffects; s++)
-					{
-						if (ui.Enabled (s) != bPrevOn[s])
-						{
-							bPrevOn[s] = ui.Enabled (s);
-							Log::Push (LogKind::EffectOnOff, s, bPrevOn[s]);
-						}
-
-						int nParam = ui.Step (s, kParamSpecific);
-
-						if (nParam != nPrevStep[s][kParamSpecific])
-						{
-							nPrevStep[s][kParamSpecific] = nParam;
-							Log::Push (LogKind::Param, s, nParam);
-						}
-
-						int nLevel = ui.Step (s, kParamLevel);
-						
-						if (nLevel != nPrevStep[s][kParamLevel])
-						{
-							nPrevStep[s][kParamLevel] = nLevel;
-							Log::Push (LogKind::Volume, s, nLevel);
-						}
-					}
-				}
-			}
+			m_Link.SetState (MakeStatus (m_Controls.State ()));
 		}
-		if (m_Timer.GetTicks () - nLastTicks >= HZ)
-		{
-			if (nWriteNG > 0)
-			{
-				Log::Push (LogKind::Dropout, nWriteNG);
-			}
-			// m_Logger.Write (FromKernel, LogNotice, "read %u, write NG %u, total %u, inq %u, outq %u, drop %u, ins %u, outmin %u", nReadOK, nWriteNG, nTotal, m_AudioIO.GetInputQueued(), m_AudioIO.GetOutputQueued(), m_AudioIO.GetDroppedFrames(), m_AudioIO.GetInsertedFrames(), m_AudioIO.GetOutputQueuedMin());
-			// // unsigned nPk, nFr, nErr, nMin, nMax;
-			// m_AudioIO.GetTXStats (&nPk, &nFr, &nErr, &nMin, &nMax);
-			// m_Logger.Write (FromKernel, LogNotice, "tx pkt %u, frames %u, err %u, chunk %u-%u, urun %u, orun %u", nPk, nFr, nErr, nMin, nMax, g_nXHCIRingUnderruns, g_nXHCIRingOverruns);
-			// 			m_Logger.Write (FromKernel, LogNotice, "fb count %u, value 0x%08X", g_nFeedbackCount, g_nFeedbackLast);
-			// g_nFeedbackCount = 0;
-			nWriteNG = 0;
-			nReadOK = 0;
-			nLastTicks += HZ;
-					
-		}
+
+		m_Link.Pump (nNowMs);	// PC からの指示を読み、積んだ分を送れるだけ送る(待たない)
 
 		m_Scheduler.Yield ();
 	}
