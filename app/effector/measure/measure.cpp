@@ -17,7 +17,8 @@ Measure::Measure(IClock& clock, uint32_t budgetUs)
       m_waitedSamples(0),
       m_minSamples(0),
       m_maxSamples(0),
-      m_sumSamples(0)
+      m_sumSamples(0),
+      m_tailLeft(0)
 {
     // 出すクリック音を作る
     generateClick(m_click, kClickLength, kClickFreqHz, kClickSampleRate, kClickAmplitude);
@@ -28,6 +29,19 @@ Measure::Measure(IClock& clock, uint32_t budgetUs)
     if (probe.detected()) {
         m_riseOffset = probe.position();
     }
+}
+
+// 配列の中で、いちばん大きい「絶対値」を返す(プラスでもマイナスでも、大きさで比べる)
+static float maxAbs(const float* x, size_t n)
+{
+    float m = 0.0f;
+    for (size_t i = 0; i < n; i++) {
+        float a = (x[i] >= 0.0f) ? x[i] : -x[i];
+        if (a > m) {
+            m = a;
+        }
+    }
+    return m;
 }
 
 // ---------- 処理時間の統計 ----------
@@ -67,6 +81,7 @@ void Measure::start()
     m_minSamples    = 0;
     m_maxSamples    = 0;
     m_sumSamples    = 0;
+    m_tailLeft      = 0;
     m_gapLeft       = kMeasureGapBlocks; // 最初も、少し無音を置いてから始める
     m_state         = kGap;
 }
@@ -79,6 +94,11 @@ void Measure::stop()
 bool Measure::done() const
 {
     return m_state == kDone;
+}
+
+bool Measure::failed() const
+{
+    return m_state == kDone && m_result.count == 0;
 }
 
 void Measure::process(const float* in, float* out, size_t frames)
@@ -103,7 +123,23 @@ void Measure::process(const float* in, float* out, size_t frames)
     }
 
     if (m_state == kGap) {
+        // 検出した次のブロックには、クリックの残り(いちばん大きいところを含むことがある)が入っている
+        if (m_tailLeft > 0) {
+            float t = maxAbs(in, frames);
+            if (t > m_result.peak) {
+                m_result.peak = t;
+            }
+            m_tailLeft--;
+        }
+
         if (m_gapLeft > 0) {
+            // 最初のクリックを出す前の無音の間は、入ってくる音がノイズだけなので、その大きさを記録する
+            if (m_trial == 0) {
+                float n = maxAbs(in, frames);
+                if (n > m_result.noisePeak) {
+                    m_result.noisePeak = n;
+                }
+            }
             m_gapLeft--;
             return;
         }
@@ -120,9 +156,16 @@ void Measure::process(const float* in, float* out, size_t frames)
     // 戻りを待つ(クリックを出したブロックを含めて、入力を調べる)
     m_detector.feed(in, frames);
     m_waitedSamples += static_cast<uint32_t>(frames);
+    
+    // 戻ってきた音の大きさを記録する(しきい値に対して余裕があるかを見るため)
+    float p = maxAbs(in, frames);
+    if (p > m_result.peak) {
+        m_result.peak = p;
+    }
 
     if (m_detector.detected()) {
         recordLatency(m_detector.position());
+            m_tailLeft = 1;   // クリック(96サンプル)は、次のブロックまでに必ず届き終わる
         finishTrial();
     } else if (m_waitedSamples > kMeasureTimeoutSamples) {
         m_result.timeoutCount++;
