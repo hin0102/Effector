@@ -20,8 +20,14 @@
 #include "chain/effect_chain.hpp"
 #include "controls/controls.hpp"
 #include "controls/circle_gpio.hpp"
-#include "link/link.hpp"
 #include "link/circle_link_port.hpp"   // CLinkSerial(AvailableForWrite を公開したシリアル)
+#ifdef ENABLE_LINK
+#include "link/link.hpp"
+#endif
+#ifdef ENABLE_MEASURE
+#include "measure/measure.hpp"
+#include "measure/circle_clock.hpp"
+#endif
 
 enum TShutdownMode
 {
@@ -45,7 +51,7 @@ private:
 	CActLED				m_ActLED;
 	CKernelOptions		m_Options;
 	CDeviceNameService	m_DeviceNameService;
-	CLinkSerial			m_Serial;	// SFiサウンドへの音声転送の専用(ログは流さない)
+	CLinkSerial			m_Serial;	// ENABLE_LINK なら音声転送の専用、なければログの出口
 	CExceptionHandler	m_ExceptionHandler;
 	CInterruptSystem	m_Interrupt;
 	CTimer				m_Timer;
@@ -63,10 +69,19 @@ private:
 	CircleGpio		m_Gpio;
 	Controls		m_Controls;
 
+	CNullDevice		m_NullDevice;	// ログの捨て先(ENABLE_LINK のとき、シリアルに混ぜないため)
+
+#ifdef ENABLE_MEASURE
+	// ---- 測定(m_Measure は m_Clock を使うので、この順番を変えない)----
+	CircleClock		m_Clock;
+	Measure			m_Measure;
+#endif
+
+#ifdef ENABLE_LINK
 	// ---- SFiサウンドへの音声転送(PC から START が来るまで何も送らない)----
-	CNullDevice		m_NullDevice;	// ログの捨て先(シリアルに混ぜないため)
 	CircleLinkPort	m_LinkPort;
 	Link			m_Link;
+#endif
 };
 
 #endif

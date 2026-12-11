@@ -90,7 +90,21 @@ int main(int argc, char** argv)
 #endif
     if (argc >= 2 && std::strcmp(argv[1], "--list") == 0) {
         auto ports = SerialPort::List();
-        if (ports.empty()) std::printf("ポートが見つかりません\n");
+        if (ports.empty()) {
+            std::printf("ポートが見つかりません\n");
+#ifdef _WIN32
+            std::printf("・ケーブルが PC に挿さっているか、デバイスマネージャの「ポート(COM と LPT)」に出ているか確かめてください\n");
+#else
+            std::printf("・ケーブルが挿さっていれば、Linux では /dev/ttyUSB0 として出るはずです(dmesg で ftdi_sio を確かめてください)\n");
+            std::FILE* f = std::fopen("/proc/version", "r");
+            char ver[512] = {};
+            if (f) { if (!std::fgets(ver, sizeof ver, f)) ver[0] = 0; std::fclose(f); }
+            if (std::strstr(ver, "microsoft") || std::strstr(ver, "Microsoft")) {
+                std::printf("・WSL では、Windows に挿した USB は、そのままでは Linux から見えません。\n"
+                            "  Windows 側で usbipd-win を使って WSL につなぐか、Windows 用にビルドした sfi_probe.exe を使ってください\n");
+            }
+#endif
+        }
         for (const auto& p : ports) {
             std::printf("%-16s %s%s\n", p.name.c_str(), p.device.c_str(), p.is_ftdi ? "  (FTDI)" : "");
         }
