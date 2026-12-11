@@ -23,6 +23,7 @@
 #include "config.hpp"
 #include "link/sfi_protocol.hpp"
 
+#ifdef ENABLE_LINK
 // UiState から、SFiサウンドに知らせる状態(STATUS の中身)を作る
 static sfi::Status MakeStatus (const UiState &ui)
 {
@@ -40,6 +41,7 @@ static sfi::Status MakeStatus (const UiState &ui)
 	}
 	return s;
 }
+#endif
 
 static const char FromKernel[] = "kernel";
 
@@ -56,8 +58,10 @@ CKernel::CKernel (void) :
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, FALSE),
 	m_AudioIO (),
-	m_Controls (m_Chain, m_Gpio),
-	m_Measure (m_Clock)
+	m_Controls (m_Chain, m_Gpio)
+#ifdef ENABLE_MEASURE
+	, m_Measure (m_Clock)
+#endif
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -75,6 +79,7 @@ boolean CKernel::Initialize (void)
 		bOK = m_Interrupt.Initialize ();
 	}
 
+#ifdef ENABLE_LINK
 	if (bOK)
 	{
 		bOK = m_Serial.Initialize (sfi::kBaudRate);	// 3Mbps
@@ -98,6 +103,24 @@ boolean CKernel::Initialize (void)
 
 		bOK = m_Logger.Initialize (pTarget);
 	}
+#else
+	// 音声転送なし:今までどおり、シリアル(115200)にログを出す
+	if (bOK)
+	{
+		bOK = m_Serial.Initialize (115200);
+	}
+
+	if (bOK)
+	{
+		CDevice *pTarget = m_DeviceNameService.GetDevice (m_Options.GetLogDevice (), FALSE);
+		if (pTarget == 0)
+		{
+			pTarget = &m_Serial;
+		}
+
+		bOK = m_Logger.Initialize (pTarget);
+	}
+#endif
 
 	if (bOK)
 	{
@@ -136,30 +159,55 @@ TShutdownMode CKernel::Run (void)
 {
 	m_Logger.Write (FromKernel, LogNotice, "Compile time: " __DATE__ " " __TIME__);
 	uint32_t nLastUiMs = 0;
+#ifdef ENABLE_MEASURE
+	unsigned nLastTicks = m_Timer.GetTicks ();
+	UiMode LastMode = m_Controls.Mode ();	// 前回の状態(測定の開始・終了を見つけるため)
+	bool bResultLogged = false;		// 測定の結果をログに出したか
+#endif
 
 	for (;;)
 	{
 		float buffer[BLOCK_SIZE];
+#ifdef ENABLE_MEASURE
 		float outBuffer[BLOCK_SIZE];	// 測定中にクリック音を書く、出力用の配列
+#endif
 
 		if (m_AudioIO.ReadAudioData (buffer))
 		{
 			UiMode Mode = m_Controls.Mode ();
+			const float *pOut = buffer;		// 出力する配列(普段は buffer を書き換えて出す)
 			if (Mode == kModeBypass || Mode == kModeEffect)
 			{
-				m_Chain.Process (buffer, BLOCK_SIZE);
+#ifdef ENABLE_MEASURE
+				uint64_t nStartUs = m_Measure.beginBlock ();
+				m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+				m_Measure.endBlock (nStartUs);		// 処理にかかった時間を記録する
+#else
+				m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+#endif
 			}
+#ifdef ENABLE_MEASURE
+			else if (Mode == kModeMeasure)
+			{
+				// クリック音を出し、戻ってきた音を探す(入力をそのまま出力には流さない)
+				m_Measure.process (buffer, outBuffer, BLOCK_SIZE);
+				pOut = outBuffer;
+			}
+#endif
 			else
 			{
+				// 異常のとき(測定なしのビルドでは測定中も)は音を出さない
 				for (unsigned i = 0; i < BLOCK_SIZE; i++)
 				{
 					buffer[i] = 0.0f;
 				}
 			}
 
-			m_AudioIO.WriteAudioData (buffer);
+			m_AudioIO.WriteAudioData (pOut);
 
-			m_Link.PushAudio (buffer);	// ヘッドホンに書いた後に写す(音を遅らせない)
+#ifdef ENABLE_LINK
+			m_Link.PushAudio (pOut);	// ヘッドホンに書いた後に写す(音を遅らせない)
+#endif
 		}
 
 		uint32_t nNowMs = (uint32_t) (CTimer::GetClockTicks64 () / 1000);
@@ -167,10 +215,66 @@ TShutdownMode CKernel::Run (void)
 		{
 			nLastUiMs = nNowMs;
 			m_Controls.Update (nNowMs);
+#ifdef ENABLE_LINK
 			m_Link.SetState (MakeStatus (m_Controls.State ()));
+#endif
+
+#ifdef ENABLE_MEASURE
+			// 測定が終わったら、結果を1回だけログに出す。全部タイムアウトなら普段に戻す
+			if (m_Controls.Mode () == kModeMeasure && m_Measure.done () && !bResultLogged)
+			{
+				bResultLogged = true;
+				const LatencyResult &r = m_Measure.result ();
+				if (m_Measure.failed ())
+				{
+					m_Logger.Write (FromKernel, LogWarning, "measure: failed (timeout %u). Check the return cable",
+							r.timeoutCount);
+					m_Controls.MeasureFailed ();
+				}
+				else
+				{
+					m_Logger.Write (FromKernel, LogNotice, "measure: count %u, timeout %u, min %.0f us, max %.0f us, avg %.0f us, jitter %.0f us",
+							r.count, r.timeoutCount, r.minUs, r.maxUs, r.avgUs, r.jitterUs);
+					m_Logger.Write (FromKernel, LogNotice, "measure: peak %.3f, noise %.3f (threshold %.3f)",
+							r.peak, r.noisePeak, kClickDetectThreshold);
+				}
+			}
+
+			// 状態が「測定」に入った・出た瞬間に、測定を始める・止める
+			UiMode NewMode = m_Controls.Mode ();
+			if (NewMode != LastMode)
+			{
+				if (NewMode == kModeMeasure)
+				{
+					m_Measure.start ();
+					bResultLogged = false;
+					m_Logger.Write (FromKernel, LogNotice, "measure: start");
+				}
+				else if (LastMode == kModeMeasure)
+				{
+					m_Measure.stop ();
+					m_Logger.Write (FromKernel, LogNotice, "measure: stop");
+				}
+				LastMode = NewMode;
+			}
+#endif
 		}
 
+#ifdef ENABLE_MEASURE
+		if (m_Timer.GetTicks () - nLastTicks >= HZ)
+		{
+			nLastTicks += HZ;
+
+			// 1ブロックの処理時間(起動してからの最大と平均、制限時間を超えた回数)
+			const ProcessStats &s = m_Measure.stats ();
+			m_Logger.Write (FromKernel, LogNotice, "proc: last %u us, max %u us, avg %u us, over %u (limit 2666 us)",
+					s.lastUs, s.maxUs, s.avgUs, s.overrunCount);
+		}
+#endif
+
+#ifdef ENABLE_LINK
 		m_Link.Pump (nNowMs);	// PC からの指示を読み、積んだ分を送れるだけ送る(待たない)
+#endif
 
 		m_Scheduler.Yield ();
 	}

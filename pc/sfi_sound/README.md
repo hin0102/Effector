@@ -46,6 +46,28 @@ FTDI のドライバは、初期設定では 16 ミリ秒ためてから PC に�
 デバイスマネージャ → ポート(COM と LPT)→ USB Serial Port のプロパティ → ポートの設定 → 詳細設定 →
 「待ち時間(msec)」を **2** にする。
 
+## Linux・WSL で使うとき(開発用)
+
+作品は Windows 用だが、開発用に Linux でもビルド・実行できる。
+
+- ケーブルを挿すと `/dev/ttyUSB0` として出る(`sfi_probe --list` に出る)。出なければ `dmesg | tail` で `ftdi_sio` を確かめる。
+- 開けないときは、自分をグループ dialout に入れてログインし直す。
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+- **WSL2** では、Windows に挿した USB はそのままでは Linux から見えない。Windows の PowerShell(管理者)で usbipd-win を入れて WSL につなぐ。
+
+```powershell
+winget install usbipd
+usbipd list
+usbipd bind --busid 1-4
+usbipd attach --wsl --busid 1-4
+```
+
+  (`1-4` は `usbipd list` で FTDI の行に出る番号)。WSL を使わず、Windows 用にビルドした `sfi_probe.exe` で `COM5` などを開いてもよい。
+
 ## 開発用:Pi なしで試す(Linux・macOS)
 
 `serial_port` には開発用の POSIX 版もある。`sfi_fakepi` はエフェクタと同じ `Link` で

@@ -137,6 +137,9 @@ bool SerialPort::Write(const uint8_t* data, size_t len)
 
 #else  // ---- POSIX(開発用) ----
 #include <cerrno>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
@@ -149,6 +152,32 @@ bool SerialPort::Write(const uint8_t* data, size_t len)
 #include <termios.h>
 #endif
 
+// USB の装置の会社番号(idVendor)を sysfs から探す。FTDI は 0403
+static std::string UsbVendor(const std::string& tty)
+{
+#ifdef __linux__
+    char real[PATH_MAX];
+    const std::string dev = "/sys/class/tty/" + tty + "/device";
+    if (!realpath(dev.c_str(), real)) return "";
+    std::string dir = real;
+    for (int up = 0; up < 6 && dir.size() > 1; up++) {
+        FILE* f = std::fopen((dir + "/idVendor").c_str(), "r");
+        if (f) {
+            char buf[16] = {};
+            const bool ok = std::fgets(buf, sizeof buf, f) != nullptr;
+            std::fclose(f);
+            std::string v = ok ? buf : "";
+            while (!v.empty() && (v.back() == '\n' || v.back() == ' ')) v.pop_back();
+            return v;
+        }
+        dir = dir.substr(0, dir.rfind('/'));
+    }
+#else
+    (void)tty;
+#endif
+    return "";
+}
+
 std::vector<PortInfo> SerialPort::List()
 {
     std::vector<PortInfo> out;
@@ -156,10 +185,14 @@ std::vector<PortInfo> SerialPort::List()
     if (!d) return out;
     while (dirent* e = readdir(d)) {
         const std::string n = e->d_name;
-        const bool usb = n.rfind("ttyUSB", 0) == 0 || n.rfind("cu.usbserial", 0) == 0;
-        if (usb || n.rfind("ttyACM", 0) == 0) {
-            out.push_back({ "/dev/" + n, n, usb });
-        }
+        const bool usb = n.rfind("ttyUSB", 0) == 0 || n.rfind("ttyACM", 0) == 0;
+        const bool mac = n.rfind("cu.usbserial", 0) == 0;
+        if (!usb && !mac) continue;
+        const std::string vendor = usb ? UsbVendor(n) : "";
+        const bool ftdi = mac || vendor == "0403";
+        std::string desc = n;
+        if (!vendor.empty()) desc += "  USB " + vendor;
+        out.push_back({ "/dev/" + n, desc, ftdi });
     }
     closedir(d);
     std::sort(out.begin(), out.end(), [](const PortInfo& a, const PortInfo& b) {
