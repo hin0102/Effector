@@ -51,8 +51,8 @@ public:
     // 試験用:受信スレッドを使わずにバイト列を処理する
     void ProcessBytes(const uint8_t* data, size_t len, int64_t now_ms);
 
-    static const size_t kRingSize = 131072;      // 2 のべき乗。48kHz で約 2.7 秒
-    static const size_t kMaxRead  = 8192;
+    static constexpr size_t kRingSize = 131072;      // 2 のべき乗。48kHz で約 2.7 秒
+    static constexpr size_t kMaxRead  = 8192;
 
 private:
     void ThreadMain();
