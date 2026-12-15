@@ -23,17 +23,17 @@ void Harmony::SetStep(ParamId param, int step)
 void Harmony::SetInterval(int step)
 {
     static const float kSemi[5][2] = {
-        { -12.0f, 0.0f },   // 1: 1 オクターブ下
-        {   4.0f, 0.0f },   // 2: 3 度上
-        {   7.0f, 0.0f },   // 3: 5 度上
-        {   4.0f, 7.0f },   // 4: 3 度上 + 5 度上
+        {   4.0f, 0.0f },   // 1: 3 度上
+        {   7.0f, 0.0f },   // 2: 5 度上
+        {   4.0f, 7.0f },   // 3: 3 度上 + 5 度上(最初はこれ)
+        { -12.0f, 0.0f },   // 4: 1 オクターブ下
         {  12.0f, 0.0f },   // 5: 1 オクターブ上
     };
     if (step < kStepMin) step = kStepMin;
     if (step > kStepMax) step = kStepMax;
     step_ = step;
     const int k = step - kStepMin;
-    voices_ = (k == 3) ? 2 : 1;
+    voices_ = (kSemi[k][1] != 0.0f) ? 2 : 1;
     voice_[0].SetRatio(PitchShifter::RatioFromSemitones(kSemi[k][0]));
     voice_[1].SetRatio(PitchShifter::RatioFromSemitones(kSemi[k][1]));
     wet_ = (voices_ == 2) ? 0.55f : 0.7f;

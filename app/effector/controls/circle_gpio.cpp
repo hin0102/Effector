@@ -16,6 +16,8 @@ void CircleGpio::Initialize()
         leds_[i].SetMode(GPIOModeOutput);
         leds_[i].Write(LOW);                        // 最初は消灯
     }
+    mode_switch_.AssignPin(kModeSwitchPin);
+    mode_switch_.SetMode(GPIOModeInputPullUp);      // つないでいないと HIGH(楽器モード)
 }
 
 bool CircleGpio::ReadPin(unsigned pin)
@@ -24,6 +26,9 @@ bool CircleGpio::ReadPin(unsigned pin)
         if (kButtonPins[i] == pin) {
             return buttons_[i].Read() == HIGH;
         }
+    }
+    if (pin == kModeSwitchPin) {
+        return mode_switch_.Read() == HIGH;
     }
     return true;   // ボタン以外のピンは読まない(押していない扱い)
 }

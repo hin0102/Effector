@@ -22,6 +22,20 @@
 #include <assert.h>
 #include "config.hpp"
 #include "log/log.hpp"
+#include "effects/mic_input.hpp"
+#include "effects/limiter.hpp"
+#include "effects/harmony.hpp"
+#include "effects/vocoder.hpp"
+
+// ---- マイクモード用のエフェクト ----
+// ハーモニーは音をためる配列が大きい(約 64KB)。CKernel は main() のスタック(128KB)に
+// 置かれるので、メンバーにせず、ここ(静的な領域)に置く
+static MicInput s_MicInput;	// ローカット + ノイズゲート(マイクモードではいつも最初にかける)
+static Harmony  s_Harmony;
+static Vocoder  s_Vocoder;
+static Limiter  s_Limiter;	// 出力の上限(マイクモードではいつも最後にかける)
+
+static const float kFadeStep = 1.0f / (0.020f * SAMPLE_RATE);	// 20 ミリ秒で 0 → 1
 
 static CSerialDevice *s_pLogSerial = 0;
 
@@ -50,7 +64,13 @@ CKernel::CKernel (void) :
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
 	m_USBHCI (&m_Interrupt, &m_Timer, FALSE),
 	m_AudioIO (),
+	m_Slot0 (m_Fuzz, s_Harmony),
+	m_Slot1 (m_AutoWah, s_Vocoder),
+	m_Slot2 (m_Reverb, m_Reverb),
 	m_Controls (m_Chain, m_Gpio),
+	m_ModeSwitch (m_Gpio),
+	m_bMicMode (false),
+	m_fFade (1.0f),
 	m_Measure (m_Clock)
 {
 	m_ActLED.Blink (5);	// show we are alive
@@ -103,13 +123,13 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		m_Chain.Add (&m_Fuzz);
-		m_Chain.Add (&m_AutoWah);
-		m_Chain.Add (&m_Reverb);
-		m_Chain.Prepare (SAMPLE_RATE);
+		m_Chain.Add (&m_Slot0);
+		m_Chain.Add (&m_Slot1);
+		m_Chain.Add (&m_Slot2);
 
 		m_Gpio.Initialize ();
-		m_Controls.Init ();
+		m_ModeSwitch.Init ((uint32_t) (CTimer::GetClockTicks64 () / 1000));
+		SetMicMode (m_ModeSwitch.MicMode ());	// Prepare と Controls::Init もここでする
 	}
 
 	if (bOK)
@@ -131,6 +151,24 @@ boolean CKernel::Initialize (void)
 	Log::Flush (16);
 
 	return bOK;
+}
+
+void CKernel::SetMicMode (bool bMic)
+{
+	m_bMicMode = bMic;
+	m_Slot0.UseMic (bMic);
+	m_Slot1.UseMic (bMic);
+	m_Slot2.UseMic (bMic);
+
+	// 前のモードの音(残響やディレイ)が残らないように、全部空にしてから始める
+	m_Chain.Prepare (SAMPLE_RATE);
+	s_MicInput.Prepare (SAMPLE_RATE);
+	s_Limiter.Prepare (SAMPLE_RATE);
+
+	m_Controls.Init ();	// Bypass、全部 OFF、段階は初期値に戻す
+	m_fFade = 0.0f;		// 「ボツッ」と鳴らないように、音を 0 から戻す
+
+	m_Logger.Write (FromKernel, LogNotice, "input: %s mode", bMic ? "mic" : "instrument");
 }
 
 TShutdownMode CKernel::Run (void)
@@ -172,7 +210,17 @@ TShutdownMode CKernel::Run (void)
 			if (Mode == kModeBypass || Mode == kModeEffect)
 			{
 				uint64_t nStartUs = m_Measure.beginBlock ();
-				m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+				if (m_bMicMode)
+				{
+					// マイク: ゲート → エフェクト → リミッター(ゲートとリミッターは Bypass でもかける)
+					s_MicInput.Process (buffer, BLOCK_SIZE);
+					m_Chain.Process (buffer, BLOCK_SIZE);
+					s_Limiter.Process (buffer, BLOCK_SIZE);
+				}
+				else
+				{
+					m_Chain.Process (buffer, BLOCK_SIZE);	// OFF のエフェクトは素通り
+				}
 				m_Measure.endBlock (nStartUs);		// 処理にかかった時間を記録する
 			}
 			else if (Mode == kModeMeasure)
@@ -190,6 +238,20 @@ TShutdownMode CKernel::Run (void)
 				}
 			}
 
+			if (m_fFade < 1.0f && pOut == buffer)
+			{
+				// モードを切り替えた直後: 音量を 0 から 20 ミリ秒かけて戻す
+				for (unsigned i = 0; i < BLOCK_SIZE; i++)
+				{
+					buffer[i] *= m_fFade;
+					m_fFade += kFadeStep;
+					if (m_fFade > 1.0f)
+					{
+						m_fFade = 1.0f;
+					}
+				}
+			}
+
 			if (!m_AudioIO.WriteAudioData (pOut))
 	{
 		nWriteNG++;
@@ -199,6 +261,23 @@ TShutdownMode CKernel::Run (void)
 		if (nNowMs - nLastUiMs >= kControlsIntervalMs)
 		{
 			nLastUiMs = nNowMs;
+
+			// 楽器 / マイクのスイッチ。切り替えたら全部 OFF から始める
+			if (m_ModeSwitch.Update (nNowMs))
+			{
+				SetMicMode (m_ModeSwitch.MicMode ());
+
+				nPrevMode = ui.Mode ();		// Init で変わった分は、ログの「前回」にも入れておく
+				for (int s = 0; s < kNumEffects; s++)
+				{
+					bPrevOn[s] = ui.Enabled (s);
+					for (int p = 0; p < kNumParams; p++)
+					{
+						nPrevStep[s][p] = ui.Step (s, (ParamId) p);
+					}
+				}
+			}
+
 			m_Controls.Update (nNowMs);
 
 			if (m_Serial.AvailableForWrite () >= 96)

@@ -7,6 +7,7 @@
 CIRCLEHOME = ../..
 OBJS	= main.o kernel.o audio/audio_io.o \
 	  chain/effect_chain.o effects/reverb.o effects/autowah.o \
+	  effects/mic_input.o effects/harmony.o effects/vocoder.o \
 	  controls/debouncer.o controls/button_input.o controls/led_pattern.o \
 	  controls/ui_state.o controls/controls.o controls/circle_gpio.o \
 	  measure/measure.o measure/click.o measure/click_detector.o \
