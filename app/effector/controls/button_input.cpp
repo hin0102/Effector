@@ -5,6 +5,7 @@ ButtonInput::ButtonInput()
     : count_(0),
       read_(0),
       btn1_combo_(false),
+      btn2_combo_(false),
       btn4_used_(false)
 {
     for (int i = 0; i < kNumButtons; i++) {
@@ -36,11 +37,18 @@ void ButtonInput::Update(const bool raw[kNumButtons], uint32_t now_ms)
     }
 
     // 3. 離されたとき(BTN1〜3は「押して離したら1回」)
+    if (changed[kBtn2] && Pressed(kBtn2)) {
+        btn2_combo_ = Pressed(kBtn4);           // BTN4を押しながら押したか
+        if (btn2_combo_) {
+            btn4_used_ = true;
+        }
+    }
+
     if (changed[kBtn1] && !Pressed(kBtn1)) {
         Push(btn1_combo_ ? kMeasureToggle : kSelectNext);
     }
     if (changed[kBtn2] && !Pressed(kBtn2)) {
-        Push(kParamNext);
+        Push(btn2_combo_ ? kInputToggle : kParamNext);
     }
     if (changed[kBtn3] && !Pressed(kBtn3)) {
         Push(kLevelNext);

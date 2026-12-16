@@ -1,7 +1,6 @@
-// mode_switch_test.cpp --- 楽器 / マイクのスイッチと、エフェクトの差し替え(DualEffect)をテストする
-//   ビルド(app/effector/controls/test で):
-//   g++ -std=c++14 -I.. -I../../chain -I../../effects mode_switch_test.cpp -o mode_switch_test
-#include "mode_switch.hpp"
+// dual_effect_test.cpp --- 楽器 / マイクでエフェクトを差し替える DualEffect をテストする
+//   ビルド(app/effector/chain/test で):
+//   g++ -std=c++14 -I.. dual_effect_test.cpp -o dual_effect_test
 #include "dual_effect.hpp"
 #include <cstdio>
 
@@ -14,13 +13,6 @@ static void check(bool ok, const char* name)
         g_failed++;
     }
 }
-
-class FakeGpio : public IGpio {
-public:
-    bool level = true;   // スイッチのピン(プルアップなので、何もしなければ HIGH)
-    bool ReadPin(unsigned pin) override { return pin == kModeSwitchPin ? level : true; }
-    void WritePin(unsigned, bool) override {}
-};
 
 // 呼ばれた回数と、最後に受けた段階を覚えるだけのエフェクト
 class FakeEffect : public Effect {
@@ -38,41 +30,6 @@ private:
 
 int main()
 {
-    // ---- ModeSwitch ----
-    {
-        FakeGpio g;
-        ModeSwitch sw(g);
-        sw.Init(0);
-        check(!sw.MicMode(), "つないでいない(HIGH)と楽器モードで起動");
-
-        g.level = false;
-        sw.Init(0);
-        check(sw.MicMode(), "起動時に LOW ならすぐマイクモード");
-
-        g.level = true;
-        sw.Init(0);
-        g.level = false;
-        bool changed = false;
-        uint32_t t = 0;
-        for (; t <= 40; t += 5) changed |= sw.Update(t);
-        check(!changed && !sw.MicMode(), "50 ミリ秒たつまでは切り替えない");
-        for (; t <= 60; t += 5) changed |= sw.Update(t);
-        check(changed && sw.MicMode(), "50 ミリ秒同じならマイクに切り替える");
-
-        // チャタリング: 5 ミリ秒ごとに HIGH / LOW を繰り返しても切り替えない
-        changed = false;
-        for (int k = 0; k < 40; k++, t += 5) {
-            g.level = (k % 2) == 0;
-            changed |= sw.Update(t);
-        }
-        check(!changed && sw.MicMode(), "ばたつく間は切り替えない");
-
-        g.level = true;
-        int n = 0;
-        for (int k = 0; k < 30; k++, t += 5) n += sw.Update(t) ? 1 : 0;
-        check(n == 1 && !sw.MicMode(), "楽器に戻すと、切り替えは 1 回だけ伝わる");
-    }
-
     // ---- DualEffect ----
     {
         FakeEffect inst(2.0f), mic(3.0f);

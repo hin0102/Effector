@@ -68,7 +68,6 @@ CKernel::CKernel (void) :
 	m_Slot1 (m_AutoWah, s_Vocoder),
 	m_Slot2 (m_Reverb, m_Reverb),
 	m_Controls (m_Chain, m_Gpio),
-	m_ModeSwitch (m_Gpio),
 	m_bMicMode (false),
 	m_fFade (1.0f),
 	m_Measure (m_Clock)
@@ -128,8 +127,7 @@ boolean CKernel::Initialize (void)
 		m_Chain.Add (&m_Slot2);
 
 		m_Gpio.Initialize ();
-		m_ModeSwitch.Init ((uint32_t) (CTimer::GetClockTicks64 () / 1000));
-		SetMicMode (m_ModeSwitch.MicMode ());	// Prepare と Controls::Init もここでする
+		SetMicMode (false);	// 楽器モードで起動する(Prepare と Controls::Init もここでする)
 	}
 
 	if (bOK)
@@ -165,7 +163,7 @@ void CKernel::SetMicMode (bool bMic)
 	s_MicInput.Prepare (SAMPLE_RATE);
 	s_Limiter.Prepare (SAMPLE_RATE);
 
-	m_Controls.Init ();	// Bypass、全部 OFF、段階は初期値に戻す
+	m_Controls.Init ();	// Bypass、全部 OFF、段階は初期値に戻す(ボタンで切り替えたときは、もうそうなっている)
 	m_fFade = 0.0f;		// 「ボツッ」と鳴らないように、音を 0 から戻す
 
 	m_Logger.Write (FromKernel, LogNotice, "input: %s mode", bMic ? "mic" : "instrument");
@@ -262,10 +260,12 @@ TShutdownMode CKernel::Run (void)
 		{
 			nLastUiMs = nNowMs;
 
-			// 楽器 / マイクのスイッチ。切り替えたら全部 OFF から始める
-			if (m_ModeSwitch.Update (nNowMs))
+			m_Controls.Update (nNowMs);
+
+			// BTN4 + BTN2 で楽器 / マイクが切り替わったら、エフェクトを差し替える
+			if (ui.MicMode () != m_bMicMode)
 			{
-				SetMicMode (m_ModeSwitch.MicMode ());
+				SetMicMode (ui.MicMode ());
 
 				nPrevMode = ui.Mode ();		// Init で変わった分は、ログの「前回」にも入れておく
 				for (int s = 0; s < kNumEffects; s++)
@@ -277,8 +277,6 @@ TShutdownMode CKernel::Run (void)
 					}
 				}
 			}
-
-			m_Controls.Update (nNowMs);
 
 			if (m_Serial.AvailableForWrite () >= 96)
 			{

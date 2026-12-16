@@ -165,5 +165,28 @@ int main()
     check(ui.Mode() == kModeEffect && ui.Selected() == kFuzz && OnPattern(chain) == 0,
           "long press / none: ignored");
 
+    // 15. BTN4 + BTN2: 楽器 → マイク。Bypass・全部 OFF・段階は初期値に戻る
+    ui.Handle(kToggleOnOff);                  // Fuzz ON
+    ui.Handle(kParamNext);                    // Fuzz の固有の設定 4
+    ui.Handle(kInputToggle);
+    check(ui.MicMode() && ui.Mode() == kModeBypass && OnPattern(chain) == 0 &&
+          fuzz.last_step[kParamSpecific] == 3,
+          "BTN4+BTN2: to mic, reset to bypass");
+
+    // 16. マイクのまま普段の操作ができ、Bypass からもう一度押すと楽器に戻る
+    ui.Handle(kSelectNext);
+    ui.Handle(kToggleOnOff);
+    bool micFx = (ui.MicMode() && OnPattern(chain) == 1);
+    ui.Init();                                // Init ではモードは変わらない
+    bool keep = ui.MicMode();
+    ui.Handle(kInputToggle);                  // Bypass でも受け付ける
+    check(micFx && keep && !ui.MicMode() && ui.Mode() == kModeBypass, "BTN4+BTN2: back to instrument");
+
+    // 17. 測定中は楽器 / マイクを切り替えない
+    ui.Handle(kSelectNext);
+    ui.Handle(kMeasureToggle);
+    ui.Handle(kInputToggle);
+    check(!ui.MicMode() && ui.Mode() == kModeMeasure, "measure: input toggle ignored");
+
     return g_failed == 0 ? 0 : 1;
 }

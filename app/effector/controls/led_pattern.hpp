@@ -14,6 +14,7 @@ struct UiSnapshot {
     UiMode mode;                   // 今の動作状態
     int    selected;               // 選択中のエフェクト(EffectSlot)。Bypass中などは使わない
     bool   enabled[kNumEffects];   // 各エフェクトのON/OFF
+    bool   mic;                    // マイクモードか(Bypass 中に LED4 で知らせる)
 };
 
 // 点滅の周期の中で、今が「点灯」の時間か

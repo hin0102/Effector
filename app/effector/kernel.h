@@ -20,7 +20,6 @@
 #include "chain/dual_effect.hpp"
 #include "controls/controls.hpp"
 #include "controls/circle_gpio.hpp"
-#include "controls/mode_switch.hpp"
 #include "measure/measure.hpp"
 #include "measure/circle_clock.hpp"
 
@@ -74,7 +73,6 @@ private:
 	EffectChain		m_Chain;
 	CircleGpio		m_Gpio;
 	Controls		m_Controls;
-	ModeSwitch		m_ModeSwitch;	// m_Gpio を使う
 	bool			m_bMicMode;
 	float			m_fFade;	// モードを切り替えた直後に、音を 0 から戻すための倍率
 	

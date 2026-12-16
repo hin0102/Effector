@@ -18,7 +18,8 @@ void ComputeLeds(const UiSnapshot& ui, uint32_t now_ms, bool leds[kNumLeds])
 
     switch (ui.mode) {
     case kModeBypass:
-        // DP-01: 全部消灯
+        // DP-01: 全部消灯。ただしマイクモードなら LED4 だけつけたままにする
+        leds[kLed4] = ui.mic;
         break;
 
     case kModeMeasure:
