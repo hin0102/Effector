@@ -3,8 +3,8 @@
 // 使い方:  mic_fx_file 入力.wav 出力の頭
 //   例:    mic_fx_file voice.wav out/voice
 //   → out/voice_0_base.wav        ローカット + ゲート + リミッター だけ
-//     out/voice_harmony1〜5.wav   ハーモニー(1 オクターブ下 / 3 度上 / 5 度上 / 和音 / 1 オクターブ上)
-//     out/voice_vocoder1〜5.wav   ボコーダー(低いロボット / 和音 / 高い和音 / 短調 / ささやき)
+//     out/voice_harmony1〜5.wav   ハーモニー(3 度上 / 5 度上 / 和音 / 1 オクターブ下 / 1 オクターブ上)
+//     out/voice_vocoder1〜5.wav   ボコーダー(低いロボット / 短調 / 和音 / 高い和音 / ささやき)
 //   どれも本番と同じく「MicInput → エフェクト → Limiter」の順に、128 サンプルずつ通す。
 //   最後に、1 ブロック(128 サンプル)あたりの処理時間を表示する(PC での目安)。
 //

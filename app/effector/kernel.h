@@ -17,6 +17,7 @@
 #include "effects/autowah.hpp"
 #include "effects/fuzz.hpp"
 #include "chain/effect_chain.hpp"
+#include "chain/dual_effect.hpp"
 #include "controls/controls.hpp"
 #include "controls/circle_gpio.hpp"
 #include "measure/measure.hpp"
@@ -46,6 +47,8 @@ public:
 	TShutdownMode Run (void);
 
 private:
+	void SetMicMode (bool bMic);	// 楽器 / マイクを切り替える(エフェクトを差し替えて、全部 OFF に戻す)
+
 	// do not change this order
 	CActLED				m_ActLED;
 	CKernelOptions		m_Options;
@@ -64,9 +67,14 @@ private:
 	// ---- エフェクトと controls(この順番を変えない: m_Controls は m_Chain と m_Gpio を使う)----
 	Fuzz			m_Fuzz;
 	AutoWah			m_AutoWah;
+	DualEffect		m_Slot0;	// Fuzz    / Harmony
+	DualEffect		m_Slot1;	// AutoWah / Vocoder
+	DualEffect		m_Slot2;	// Reverb  / Reverb
 	EffectChain		m_Chain;
 	CircleGpio		m_Gpio;
 	Controls		m_Controls;
+	bool			m_bMicMode;
+	float			m_fFade;	// モードを切り替えた直後に、音を 0 から戻すための倍率
 	
 	// ---- 測定(m_Measure は m_Clock を使うので、この順番を変えない)----
 	CircleClock		m_Clock;

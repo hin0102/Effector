@@ -4,7 +4,8 @@
 UiState::UiState(EffectChain& chain)
     : chain_(chain),
       mode_(kModeBypass),
-      selected_(-1)
+      selected_(-1),
+      mic_(false)
 {
     for (int s = 0; s < kNumEffects; s++) {
         enabled_[s] = false;
@@ -38,6 +39,8 @@ void UiState::Handle(ButtonAction action)
         if (action == kSelectNext) {
             mode_     = kModeEffect;
             selected_ = kFuzz;          // 最初は Fuzz を選ぶ
+        } else if (action == kInputToggle) {
+            ToggleInput();
         }
         break;
 
@@ -48,6 +51,7 @@ void UiState::Handle(ButtonAction action)
         case kLevelNext:     StepUp(kParamLevel);      break;   // OP-07
         case kToggleOnOff:   ToggleOnOff();            break;   // OP-09
         case kMeasureToggle: mode_ = kModeMeasure;     break;   // OP-11
+        case kInputToggle:   ToggleInput();            break;   // 楽器 / マイク
         default:                                       break;   // kNone、kLongPress など
         }
         break;
@@ -63,6 +67,13 @@ void UiState::Handle(ButtonAction action)
         // 異常のときは、何も受け付けない(電源の入れ直しで復帰)
         break;
     }
+}
+
+// 楽器 / マイクを切り替える。どちらに切り替えても、Bypass・全部 OFF・段階は初期値から始める
+void UiState::ToggleInput()
+{
+    mic_ = !mic_;
+    Init();
 }
 
 void UiState::EnterError()
@@ -96,6 +107,7 @@ void UiState::ToggleOnOff()
 }
 
 UiMode UiState::Mode() const { return mode_; }
+bool UiState::MicMode() const { return mic_; }
 int UiState::Selected() const { return selected_; }
 
 bool UiState::Enabled(int slot) const
@@ -119,6 +131,7 @@ UiSnapshot UiState::Snapshot() const
     UiSnapshot ui;
     ui.mode     = mode_;
     ui.selected = selected_;
+    ui.mic      = mic_;
     for (int s = 0; s < kNumEffects; s++) {
         ui.enabled[s] = enabled_[s];
     }

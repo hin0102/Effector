@@ -48,9 +48,9 @@ void Vocoder::SetCarrier(int step)
     // 音の高さ(Hz)。0 は使わない
     static const float kNotes[5][kMaxNotes] = {
         { 110.00f,   0.00f,   0.00f },   // 1: A2
-        { 130.81f, 164.81f, 196.00f },   // 2: C3 E3 G3
-        { 261.63f, 329.63f, 392.00f },   // 3: C4 E4 G4
-        { 110.00f, 130.81f, 164.81f },   // 4: A2 C3 E3
+        { 110.00f, 130.81f, 164.81f },   // 2: A2 C3 E3(短調)
+        { 130.81f, 164.81f, 196.00f },   // 3: C3 E3 G3(最初はこれ)
+        { 261.63f, 329.63f, 392.00f },   // 4: C4 E4 G4
         {   0.00f,   0.00f,   0.00f },   // 5: ノイズだけ
     };
     if (step < kStepMin) step = kStepMin;

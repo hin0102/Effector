@@ -148,7 +148,7 @@ int main()
         check(Same(all, total, want, 2), "BTN1 first, then BTN4: SelectNext, ToggleOnOff");
     }
 
-    // 9. BTN4 を押している間の BTN2 は、ON/OFF切り替えを止めない(止めるのは BTN1 だけ)
+    // 9. BTN4を押しながらBTN2を押して離す → 楽器 / マイクの切り替えだけ(ON/OFF は変えない)
     {
         ButtonInput in;
         int total = 0;
@@ -159,8 +159,23 @@ int main()
         for (int i = 0; i < n && total < 8; i++) { all[total++] = got[i]; }
         n = Hold(in, false, false, false, false, got, 16);
         for (int i = 0; i < n && total < 8; i++) { all[total++] = got[i]; }
+        const ButtonAction want[] = { kInputToggle };
+        check(Same(all, total, want, 1), "BTN4 + BTN2: InputToggle only");
+    }
+
+    // 9-2. BTN2 を先に押してから BTN4 → 組み合わせではない(普通のBTN2とBTN4)
+    {
+        ButtonInput in;
+        int total = 0;
+        ButtonAction all[8];
+        Hold(in, false, true, false, false, got, 16);
+        Hold(in, false, true, false, true, got, 16);
+        n = Hold(in, false, false, false, true, got, 16);
+        for (int i = 0; i < n && total < 8; i++) { all[total++] = got[i]; }
+        n = Hold(in, false, false, false, false, got, 16);
+        for (int i = 0; i < n && total < 8; i++) { all[total++] = got[i]; }
         const ButtonAction want[] = { kParamNext, kToggleOnOff };
-        check(Same(all, total, want, 2), "BTN4 + BTN2: ParamNext, ToggleOnOff");
+        check(Same(all, total, want, 2), "BTN2 first, then BTN4: ParamNext, ToggleOnOff");
     }
 
     // 10. 組み合わせのあと、次に BTN4 だけを押せば、また ON/OFF が切り替わる

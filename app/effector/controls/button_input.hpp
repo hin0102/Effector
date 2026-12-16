@@ -22,6 +22,7 @@ enum ButtonAction {
     kLevelNext,      // BTN3: 音量を次の段階へ
     kToggleOnOff,    // BTN4: 選択中のエフェクトのON/OFFを切り替える
     kMeasureToggle,  // BTN4を押しながらBTN1: 測定状態の切り替え
+    kInputToggle,    // BTN4を押しながらBTN2: 楽器モード / マイクモードの切り替え
     kLongPress       // 長押し: 拡張用に用意だけしておく(今は発生しない)
 };
 
@@ -48,5 +49,6 @@ private:
     int          count_;                 // たまっているアクションの数
     int          read_;                  // 次に取り出す位置
     bool         btn1_combo_;            // 今のBTN1は、BTN4を押しながら押されたか
-    bool         btn4_used_;             // BTN4を押している間に、BTN1が押されたか
+    bool         btn2_combo_;            // 今のBTN2は、BTN4を押しながら押されたか
+    bool         btn4_used_;             // BTN4を押している間に、BTN1かBTN2が押されたか
 };

@@ -15,6 +15,7 @@ public:
     explicit UiState(EffectChain& chain);
 
     // 起動時に1回呼ぶ: Bypass にして、全エフェクトを OFF・段階を初期値にそろえる
+    // (楽器 / マイクのモードは変えない)
     void Init();
 
     // ボタン操作(ButtonInput が作ったアクション)を受け取る
@@ -28,6 +29,7 @@ public:
 
     // 今の状態を見るための関数
     UiMode     Mode() const;
+    bool       MicMode() const;                      // マイクモードか(BTN4 + BTN2 で切り替わる)
     int        Selected() const;                     // 選択中のエフェクト(EffectSlot)。Bypass 中は -1
     bool       Enabled(int slot) const;              // そのエフェクトが ON か
     int        Step(int slot, ParamId param) const;  // そのエフェクトの段階
@@ -37,10 +39,12 @@ private:
     void SelectNext();             // BTN1: 次のエフェクト
     void StepUp(ParamId param);    // BTN2 / BTN3: 次の段階(最大の次は最小)
     void ToggleOnOff();            // BTN4: ON / OFF の切り替え
+    void ToggleInput();            // BTN4 + BTN2: 楽器 / マイクの切り替え
 
     EffectChain& chain_;
     UiMode       mode_;
     int          selected_;
+    bool         mic_;
     bool         enabled_[kNumEffects];
     int          steps_[kNumEffects][kNumParams];
 };

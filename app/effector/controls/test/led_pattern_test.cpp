@@ -18,6 +18,7 @@ static UiSnapshot Make(UiMode mode, int selected, bool fuzz, bool wah, bool rev)
     UiSnapshot ui;
     ui.mode = mode;
     ui.selected = selected;
+    ui.mic = false;
     ui.enabled[kFuzz]    = fuzz;
     ui.enabled[kAutoWah] = wah;
     ui.enabled[kReverb]  = rev;
@@ -44,6 +45,14 @@ int main()
         UiSnapshot ui = Make(kModeBypass, kFuzz, true, true, true);
         check(Is(ui, 0, false, false, false, false) && Is(ui, 1500, false, false, false, false),
               "bypass: all off");
+    }
+
+    // 2-2. マイクモードの Bypass: LED4 だけ点灯したまま
+    {
+        UiSnapshot ui = Make(kModeBypass, kFuzz, false, false, false);
+        ui.mic = true;
+        check(Is(ui, 0, false, false, false, true) && Is(ui, 1500, false, false, false, true),
+              "bypass in mic mode: LED4 on");
     }
 
     // 3. 測定(DP-11): LED1〜3消灯、LED4が1秒周期で点滅
