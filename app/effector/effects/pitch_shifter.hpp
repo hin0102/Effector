@@ -6,7 +6,7 @@
 // こうすると、つなぎ目で波の位相がずれず、高さが正しく保たれる。
 // 遅れは 20〜40 ミリ秒くらい。
 #pragma once
-#include <cmath>
+#include <math.h>   // ベアメタル(Circle)では <cmath> が使えないので C の関数を使う
 #include <stdint.h>
 
 class PitchShifter
@@ -32,7 +32,7 @@ public:
         if (ratio > 2.0f) ratio = 2.0f;
         ratio_ = ratio;
     }
-    static float RatioFromSemitones(float semi) { return std::pow(2.0f, semi / 12.0f); }
+    static float RatioFromSemitones(float semi) { return powf(2.0f, semi / 12.0f); }
 
     float Process(float x)
     {
@@ -48,7 +48,7 @@ public:
         if (fading_) {
             // 二乗余弦で重ねる(足すと 1)
             const float t = (float)fade_pos_ / kFade;
-            const float g = 0.5f - 0.5f * std::cos(3.14159265f * t);
+            const float g = 0.5f - 0.5f * cosf(3.14159265f * t);
             y = (1.0f - g) * y + g * Read(next_);
             next_ += ratio_;
             if (++fade_pos_ >= kFade) {
@@ -74,7 +74,7 @@ private:
     // 軽くするため、まず 4 サンプルおきにざっと探し、見つけた所の前後 ±4 を細かく探す。
     void StartSplice(double target)
     {
-        const int64_t cur = (int64_t)std::floor(head_);
+        const int64_t cur = (int64_t)floor(head_);
         const int64_t center = (int64_t)n_ - (int64_t)target;
         int64_t best = center;
         float best_score = -1e30f;
@@ -102,14 +102,14 @@ private:
             dot += a * b;
             energy += b * b;
         }
-        const float score = dot / std::sqrt(energy);
+        const float score = dot / sqrtf(energy);
         if (score > *best_score) { *best_score = score; *best = cand; }
     }
 
     // 絶対位置 pos の音(間は直線でおぎなう)
     float Read(double pos) const
     {
-        const int64_t i = (int64_t)std::floor(pos);
+        const int64_t i = (int64_t)floor(pos);
         const float frac = (float)(pos - (double)i);
         const float a = buf_[i & kMask];
         const float b = buf_[(i + 1) & kMask];
