@@ -1,13 +1,13 @@
 // mic_input.cpp - ローカット + ノイズゲート
 #include "mic_input.hpp"
-#include <cmath>
+#include <math.h>   // ベアメタル(Circle)では <cmath> が使えないので C の関数を使う
 
 void MicInput::Prepare(float sample_rate)
 {
     // RBJ のハイパス(Q = 0.707)
     const float kPi = 3.14159265f;
     const float w = 2.0f * kPi * 100.0f / sample_rate;
-    const float cw = std::cos(w), sw = std::sin(w);
+    const float cw = cosf(w), sw = sinf(w);
     const float alpha = sw / (2.0f * 0.7071f);
     const float a0 = 1.0f + alpha;
     b0_ = (1.0f + cw) * 0.5f / a0;
@@ -17,9 +17,9 @@ void MicInput::Prepare(float sample_rate)
     a2_ = (1.0f - alpha) / a0;
     x1_ = x2_ = y1_ = y2_ = 0.0f;
 
-    ms_coef_     = 1.0f - std::exp(-1.0f / (0.010f * sample_rate));
-    gain_open_   = 1.0f - std::exp(-1.0f / (0.002f * sample_rate));
-    gain_close_  = 1.0f - std::exp(-1.0f / (0.080f * sample_rate));
+    ms_coef_     = 1.0f - expf(-1.0f / (0.010f * sample_rate));
+    gain_open_   = 1.0f - expf(-1.0f / (0.002f * sample_rate));
+    gain_close_  = 1.0f - expf(-1.0f / (0.080f * sample_rate));
     hold_len_    = (int)(0.120f * sample_rate);
     ms_ = 0.0f;
     gain_ = 0.0f;
@@ -29,8 +29,8 @@ void MicInput::Prepare(float sample_rate)
 
 void MicInput::SetThresholdDb(float db)
 {
-    open_ms_  = std::pow(10.0f, db / 10.0f);           // 2 乗なので 10 で割る
-    close_ms_ = std::pow(10.0f, (db - 6.0f) / 10.0f);
+    open_ms_  = powf(10.0f, db / 10.0f);           // 2 乗なので 10 で割る
+    close_ms_ = powf(10.0f, (db - 6.0f) / 10.0f);
 }
 
 void MicInput::Process(float* samples, int count)
@@ -40,7 +40,7 @@ void MicInput::Process(float* samples, int count)
         const float x = samples[i];
         const float y = b0_ * x + b1_ * x1_ + b2_ * x2_ - a1_ * y1_ - a2_ * y2_;
         x2_ = x1_; x1_ = x;
-        y2_ = y1_; y1_ = (std::fabs(y) < 1e-20f) ? 0.0f : y;   // とても小さい数で遅くならないように
+        y2_ = y1_; y1_ = (fabsf(y) < 1e-20f) ? 0.0f : y;   // とても小さい数で遅くならないように
 
         // 音の大きさ
         ms_ += (y * y - ms_) * ms_coef_;

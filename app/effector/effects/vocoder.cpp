@@ -1,6 +1,6 @@
 // vocoder.cpp - ボコーダー
 #include "vocoder.hpp"
-#include <cmath>
+#include <math.h>   // ベアメタル(Circle)では <cmath> が使えないので C の関数を使う
 
 void Vocoder::Prepare(float sample_rate)
 {
@@ -9,26 +9,26 @@ void Vocoder::Prepare(float sample_rate)
     const float f_lo = 120.0f, f_hi = 7500.0f;   // 帯域の中心を、この間に等比で並べる
     const float Q = 5.0f;
     for (int b = 0; b < kBands; b++) {
-        const float fc = f_lo * std::pow(f_hi / f_lo, (float)b / (kBands - 1));
+        const float fc = f_lo * powf(f_hi / f_lo, (float)b / (kBands - 1));
         const float w = 2.0f * kPi * fc / sample_rate;
-        const float alpha = std::sin(w) / (2.0f * Q);
+        const float alpha = sinf(w) / (2.0f * Q);
         const float a0 = 1.0f + alpha;
         for (int s = 0; s < 2; s++) {
             Biquad f;
             f.b0 = alpha / a0;          // 中心で 0dB のバンドパス
             f.b2 = -alpha / a0;
-            f.a1 = -2.0f * std::cos(w) / a0;
+            f.a1 = -2.0f * cosf(w) / a0;
             f.a2 = (1.0f - alpha) / a0;
             mod_[b][s] = f;
             car_[b][s] = f;
         }
         env_[b] = 0.0f;
         // 声もキャリアも高い帯域ほど弱いので、少し持ち上げる(+12dB まで)
-        band_gain_[b] = std::pow(4.0f, (float)b / (kBands - 1));
+        band_gain_[b] = powf(4.0f, (float)b / (kBands - 1));
     }
-    env_attack_  = 1.0f - std::exp(-1.0f / (0.003f * sample_rate));
-    env_release_ = 1.0f - std::exp(-1.0f / (0.025f * sample_rate));
-    level_smooth_ = 1.0f - std::exp(-1.0f / (0.020f * sample_rate));
+    env_attack_  = 1.0f - expf(-1.0f / (0.003f * sample_rate));
+    env_release_ = 1.0f - expf(-1.0f / (0.025f * sample_rate));
+    level_smooth_ = 1.0f - expf(-1.0f / (0.020f * sample_rate));
     level_cur_ = level_;
     for (int n = 0; n < kMaxNotes; n++) phase_[n] = 0.0f;
     SetCarrier(step_);
@@ -95,7 +95,7 @@ void Vocoder::Process(float* samples, int count)
         float y = 0.0f;
         for (int b = 0; b < kBands; b++) {
             const float m = mod_[b][1].Process(mod_[b][0].Process(x));
-            const float a = std::fabs(m);
+            const float a = fabsf(m);
             env_[b] += (a - env_[b]) * (a > env_[b] ? env_attack_ : env_release_);
             const float cb = car_[b][1].Process(car_[b][0].Process(c));
             y += cb * env_[b] * band_gain_[b];

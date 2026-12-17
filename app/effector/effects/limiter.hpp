@@ -4,7 +4,7 @@
 // ハウリングやハーモニーの重なりで大きな音が出ても、耳とスピーカーを守る。
 #pragma once
 #include "effect.hpp"
-#include <cmath>
+#include <math.h>   // ベアメタル(Circle)では <cmath> が使えないので C の関数を使う
 
 class Limiter : public Effect
 {
@@ -13,14 +13,14 @@ public:
 
     void Prepare(float sample_rate) override
     {
-        release_ = std::exp(-1.0f / (0.150f * sample_rate));
+        release_ = expf(-1.0f / (0.150f * sample_rate));
         env_ = 0.0f;
     }
 
     void Process(float* samples, int count) override
     {
         for (int i = 0; i < count; i++) {
-            const float a = std::fabs(samples[i]);
+            const float a = fabsf(samples[i]);
             env_ = (a > env_) ? a : env_ * release_ + a * (1.0f - release_);
             float g = (env_ > ceiling_) ? ceiling_ / env_ : 1.0f;
             float y = samples[i] * g;

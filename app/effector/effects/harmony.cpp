@@ -1,12 +1,12 @@
 // harmony.cpp - ハーモニー
 #include "harmony.hpp"
-#include <cmath>
+#include <math.h>   // ベアメタル(Circle)では <cmath> が使えないので C の関数を使う
 
 void Harmony::Prepare(float sample_rate)
 {
     voice_[0].Reset();
     voice_[1].Reset();
-    level_smooth_ = 1.0f - std::exp(-1.0f / (0.020f * sample_rate));
+    level_smooth_ = 1.0f - expf(-1.0f / (0.020f * sample_rate));
     level_cur_ = level_;
     SetInterval(step_);
 }
