@@ -81,9 +81,12 @@ private:
         for (int off = -kSearch; off <= kSearch; off += 4) {
             Try(cur, center + off, 4, &best, &best_score);
         }
+        // 細かく探すときは、ざっと探した位置(off = 0)も同じ条件(2 サンプルおき)で比べ直す。
+        // 間引き方がちがう点数どうしは比べられないので、点数もここで付け直す
         const int64_t coarse = best;
+        best_score = -1e30f;
         for (int off = -3; off <= 3; off++) {
-            if (off != 0) Try(cur, coarse + off, 2, &best, &best_score);
+            Try(cur, coarse + off, 2, &best, &best_score);
         }
         next_ = (double)best + (head_ - (double)cur);   // 小数部分をそろえる
         fade_pos_ = 0;
